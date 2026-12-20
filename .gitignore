@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+# local env & deploy files
+.env*
+.vercel
+*.log
+.DS_Store

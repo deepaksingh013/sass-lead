@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { DemoUser } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/auth";
+import { Bell, Building2, Check, ChevronDown, LayoutGrid, LogOut, Mail, Search } from "lucide-react";
+import { CLIENT_NAV, SUPER_NAV, visible } from "@/lib/nav";
+import { CommandSearch } from "./command-search";
+import { LeadViewProvider } from "./lead-view";
+
+const UserCtx = createContext<DemoUser | null>(null);
+export const useUser = () => useContext(UserCtx);
+
+export function Shell({ user, children }: { user: DemoUser; children: ReactNode }) {
+  return (
+    <UserCtx.Provider value={user}>
+      <div className="shell">
+        <Sidebar user={user} />
+        <LeadViewProvider><div className="main"><TopBar user={user} />{children}</div></LeadViewProvider>
+      </div>
+    </UserCtx.Provider>
+  );
+}
+
+function isActive(path: string, href: string, all: string[]) {
+  if (path === href) return true;
+  if (!path.startsWith(href + "/")) return false;
+  // pick the most specific match only
+  return !all.some((h) => h !== href && h.length > href.length && (path === h || path.startsWith(h + "/")));
+}
+
+function Sidebar({ user }: { user: DemoUser }) {
+  const path = usePathname();
+  const isSuper = user.role === "super";
+  const sections = (isSuper ? SUPER_NAV : CLIENT_NAV)
+    .map((s) => ({ ...s, items: isSuper ? s.items : s.items.filter((i) => visible(i, user.role)) }))
+    .filter((s) => s.items.length);
+  const allHrefs = sections.flatMap((s) => s.items.map((i) => i.href));
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <span className="brand-logo" /> LeadPilot {isSuper && <span className="tag">SUPER</span>}
+      </div>
+      <nav>
+        {sections.map((s) => (
+          <div key={s.title}>
+            <div className="nav-section">{s.title}</div>
+            {s.items.map((i) => (
+              <Link key={i.href} href={i.href} className={`nav-item ${isActive(path, i.href, allHrefs) ? "active" : ""}`}>
+                <span className="ico"><i.icon size={16} strokeWidth={1.9} /></span>
+                {i.label}
+                {i.count != null && <span className="count">{i.count}</span>}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="side-foot mt16">
+        {isSuper ? (<><b>Platform owner</b><span className="muted">128 clients · 3,412 users</span></>) : (<><b>Acme Realty Pvt Ltd</b><span className="muted">Growth plan · 42/50 users</span></>)}
+      </div>
+    </aside>
+  );
+}
+
+export function Page({ title, crumb, actions, count, children }: { title: string; crumb?: string; actions?: ReactNode; count?: number; children: ReactNode }) {
+  const user = useUser();
+  const isSuper = user?.role === "super";
+  return (
+    <>
+      <div className="page-head">
+        <div style={{ minWidth: 0 }}>
+          <div className="crumbs">{crumb ?? (isSuper ? `Super Admin / ${title}` : `Acme Realty / ${title}`)}</div>
+          <h1 className="page-title">{title}{count != null && <span className="page-count">{count.toLocaleString("en-IN")}</span>}</h1>
+        </div>
+        {actions && <div className="page-actions">{actions}</div>}
+      </div>
+      <div className="content">{children}</div>
+    </>
+  );
+}
+
+const BRANCH_LIST = ["All branches", "Mumbai – Andheri", "Thane", "Pune – Baner", "Bengaluru – Whitefield", "Hyderabad"];
+const NOTIFS: { title: string; sub: string; time: string; href: string; unread?: boolean }[] = [
+  { title: "9 hot leads have no follow-up date", sub: "Set a date so they aren't missed", time: "5 min", href: "/overdue", unread: true },
+  { title: "New Meta leads: 42", sub: "Skyline Heights – Instagram", time: "12 min", href: "/leads", unread: true },
+  { title: "Ravi Kulkarni replied by email", sub: "“Does the 2BHK come with parking?”", time: "1 hr", href: "/email" },
+  { title: "Rohit's phone stopped recording", sub: "Last recording 2 days ago", time: "3 hr", href: "/setup/calling" },
+];
+
+/** Fixed top bar: only global things (search, branch, language, notifications, profile). Page buttons live in each page's header. */
+function TopBar({ user }: { user: DemoUser }) {
+  const router = useRouter();
+  const isSuper = user.role === "super";
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [open, setOpen] = useState<null | "branch" | "notif" | "user">(null);
+  const [branch, setBranch] = useState(BRANCH_LIST[0]);
+  const [lang, setLang] = useState<"EN" | "हिं">("EN");
+  const [read, setRead] = useState(false);
+  const unread = read ? 0 : NOTIFS.filter((n) => n.unread).length;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(true); }
+      if (e.key === "/" && !/input|textarea|select/i.test((e.target as HTMLElement).tagName)) { e.preventDefault(); setSearchOpen(true); }
+      if (e.key === "Escape") setOpen(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const toggle = (k: "branch" | "notif" | "user") => setOpen(open === k ? null : k);
+  const logout = () => {
+    document.cookie = `${SESSION_COOKIE}=; path=/; max-age=0`;
+    router.replace("/login");
+    router.refresh();
+  };
+
+  return (
+    <header className="topbar">
+      {open && <div className="topbar-scrim" onClick={() => setOpen(null)} />}
+      <button className="search topbar-search" onClick={() => setSearchOpen(true)} aria-label="Search">
+        <Search size={16} />
+        <span className="topbar-search-ph">{isSuper ? "Search clients or pages…" : "Search leads, phone, pages…"}</span>
+        <span className="kbd">Ctrl K</span>
+      </button>
+      <CommandSearch user={user} open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <div className="spacer" />
+
+      {!isSuper && (
+        <div className="pop-wrap">
+          <button className="topbar-btn" onClick={() => toggle("branch")}><Building2 size={16} /><span>{branch}</span><ChevronDown size={14} /></button>
+          {open === "branch" && (
+            <div className="menu pop" style={{ minWidth: 220 }}>
+              <div className="pop-title">Show data for</div>
+              {BRANCH_LIST.map((b) => <button key={b} onClick={() => { setBranch(b); setOpen(null); }}>{b === branch ? <Check size={14} /> : <span style={{ width: 14 }} />} {b}</button>)}
+            </div>
+          )}
+        </div>
+      )}
+      {!isSuper && (
+        <div className="seg" role="group" aria-label="Language">
+          {(["EN", "हिं"] as const).map((l) => <button key={l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>{l}</button>)}
+        </div>
+      )}
+
+      <div className="pop-wrap">
+        <button className="topbar-icon" aria-label="Notifications" onClick={() => toggle("notif")}>
+          <Bell size={18} />{unread > 0 && <span className="dot-count">{unread}</span>}
+        </button>
+        {open === "notif" && (
+          <div className="menu pop" style={{ width: 340, padding: 0 }}>
+            <div className="row" style={{ padding: "12px 14px", borderBottom: "1px solid var(--line)" }}>
+              <b className="small">Notifications</b>
+              <button className="link xs ml-auto" onClick={() => setRead(true)}>Mark all read</button>
+            </div>
+            {NOTIFS.map((n) => (
+              <button key={n.title} className="notif" onClick={() => { setOpen(null); router.push(n.href); }}>
+                <span className="notif-dot" style={{ background: n.unread && !read ? "var(--primary)" : "transparent" }} />
+                <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}><b className="small" style={{ display: "block" }}>{n.title}</b><span className="xs muted">{n.sub}</span></span>
+                <span className="xs muted">{n.time}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="pop-wrap">
+        <button className="topbar-user" onClick={() => toggle("user")}>
+          <span className="avatar">{user.initials}</span>
+          <span className="small" style={{ textAlign: "left", lineHeight: 1.25 }}><b style={{ display: "block" }}>{user.name}</b><span className="muted xs">{user.title}</span></span>
+          <ChevronDown size={14} color="var(--muted)" />
+        </button>
+        {open === "user" && (
+          <div className="menu pop" style={{ minWidth: 230 }}>
+            <div style={{ padding: "8px 10px 10px", borderBottom: "1px solid var(--line)", marginBottom: 4 }}>
+              <b className="small" style={{ display: "block" }}>{user.name}</b><span className="xs muted">{user.email}</span>
+            </div>
+            <button onClick={() => { setOpen(null); router.push("/screens"); }}><LayoutGrid size={14} /> All screens index</button>
+            {!isSuper && <button onClick={() => { setOpen(null); router.push("/email"); }}><Mail size={14} /> My email settings</button>}
+            <button onClick={logout} style={{ color: "var(--red)" }}><LogOut size={14} /> Sign out</button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,25 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, findUser } from "@/lib/auth";
+
+const AGENT_ALLOWED = ["/my-day", "/my-leads", "/whatsapp", "/email", "/uploads", "/leads", "/calls", "/screens"];
+const TL_BLOCKED = ["/setup", "/branches", "/users"];
+
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const user = findUser(req.cookies.get(SESSION_COOKIE)?.value);
+
+  if (pathname === "/login") {
+    return user ? NextResponse.redirect(new URL(user.home, req.url)) : NextResponse.next();
+  }
+  if (!user) return NextResponse.redirect(new URL("/login", req.url));
+  if (pathname === "/") return NextResponse.redirect(new URL(user.home, req.url));
+
+  const isSuper = pathname.startsWith("/super");
+  if (isSuper && user.role !== "super") return NextResponse.redirect(new URL(user.home, req.url));
+  if (!isSuper && user.role === "super" && pathname !== "/screens") return NextResponse.redirect(new URL("/super", req.url));
+  if (user.role === "agent" && !AGENT_ALLOWED.some((p) => pathname.startsWith(p))) return NextResponse.redirect(new URL(user.home, req.url));
+  if (user.role === "tl" && TL_BLOCKED.some((p) => pathname.startsWith(p))) return NextResponse.redirect(new URL(user.home, req.url));
+  return NextResponse.next();
+}
+
+export const config = { matcher: ["/((?!_next|favicon.ico|.*\\..*).*)"] };
