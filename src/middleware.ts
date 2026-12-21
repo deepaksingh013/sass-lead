@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, findUser } from "@/lib/auth";
 
-const AGENT_ALLOWED = ["/my-day", "/my-leads", "/whatsapp", "/email", "/uploads", "/leads", "/calls", "/screens"];
+const AGENT_ALLOWED = ["/dashboard", "/my-leads", "/follow-ups", "/overdue", "/whatsapp", "/email", "/uploads", "/leads", "/calls", "/screens"];
 const TL_BLOCKED = ["/setup", "/branches", "/users"];
 
 export function middleware(req: NextRequest) {
@@ -13,6 +13,7 @@ export function middleware(req: NextRequest) {
   }
   if (!user) return NextResponse.redirect(new URL("/login", req.url));
   if (pathname === "/") return NextResponse.redirect(new URL(user.home, req.url));
+  if (pathname.startsWith("/my-day")) return NextResponse.redirect(new URL("/dashboard", req.url)); // My Day was merged into the Dashboard
 
   const isSuper = pathname.startsWith("/super");
   if (isSuper && user.role !== "super") return NextResponse.redirect(new URL(user.home, req.url));

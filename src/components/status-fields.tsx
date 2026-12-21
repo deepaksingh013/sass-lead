@@ -5,7 +5,7 @@ import {
   BanknoteIcon, CalendarClockIcon, CalendarIcon, CircleCheckIcon, CircleDotIcon, CirclePauseIcon, CircleXIcon, ClockIcon, FileCheckIcon,
   FlameIcon, GraduationCapIcon, HomeIcon, MapPinIcon, PhoneForwardedIcon, PhoneOffIcon, StarIcon, TagIcon, ThumbsDownIcon, ThumbsUpIcon, type LucideProps,
 } from "lucide-react";
-import type { StatusField } from "@/lib/status-config";
+import { useStatusConfig, type StatusField } from "@/lib/status-config";
 
 export const STATUS_ICONS: Record<string, ComponentType<LucideProps>> = {
   "circle-dot": CircleDotIcon, clock: ClockIcon, "phone-forwarded": PhoneForwardedIcon, "phone-off": PhoneOffIcon, "thumbs-up": ThumbsUpIcon,
@@ -17,6 +17,13 @@ export const StatusIcon = ({ name, ...p }: { name: string } & LucideProps) => {
   const I = STATUS_ICONS[name] ?? TagIcon;
   return <I {...p} />;
 };
+
+/** Status badge in the client's own colours and names (Setup → Call Statuses). */
+export function StatusPill({ id }: { id: string }) {
+  const s = useStatusConfig().statuses.find((x) => x.id === id);
+  const c = s?.color ?? "#64748b";
+  return <span className="badge" style={{ background: `${c}18`, color: c }}>{s?.name ?? id}</span>;
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const toInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;

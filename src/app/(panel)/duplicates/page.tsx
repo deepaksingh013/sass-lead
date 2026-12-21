@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2Icon, ChevronDownIcon, ChevronUpIcon, CopyIcon, PhoneIcon, SearchIcon, Undo2Icon } from "lucide-react";
+import { CheckCircle2Icon, ChevronDownIcon, ChevronUpIcon, CopyIcon, LayersIcon, PhoneIcon, Undo2Icon, UsersIcon, WandSparklesIcon } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Badge, Note } from "@/components/ui";
 import { Modal, useToast } from "@/components/interactive";
@@ -39,6 +39,11 @@ const DUPS: Dup[] = [
 ];
 const TOTAL_NUMBERS = 535;
 const TOTAL_EXTRA = 551;
+/** copies given to more than one agent: two people may call the same customer */
+const manyAgents = (d: Dup) => new Set(d.copies.map((c) => c.agent).filter((a) => a !== "—")).size > 1;
+const manyCampaigns = (d: Dup) => new Set(d.copies.map((c) => c.campaign)).size > 1;
+const calledTwice = (d: Dup) => d.copies.filter((c) => c.calls > 0).length > 1;
+type Show = "all" | "agents" | "campaigns" | "called";
 
 export default function Duplicates() {
   const toast = useToast();
@@ -47,10 +52,11 @@ export default function Duplicates() {
   const [keep, setKeep] = useState<Record<string, number>>({});
   const [q, setQ] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
+  const [showOnly, setShowOnly] = useState<Show>("all");
 
   const fixedCount = Object.keys(fixed).length;
   const allFixed = fixedCount >= DUPS.length;
-  const shown = DUPS.filter((d) => (d.num + d.name).toLowerCase().replace(/\s/g, "").includes(q.toLowerCase().replace(/\s/g, "")));
+  const shown = DUPS.filter((d) => (showOnly === "all" || (showOnly === "agents" ? manyAgents(d) : showOnly === "campaigns" ? manyCampaigns(d) : calledTwice(d))) && (d.num + d.name).toLowerCase().replace(/\s/g, "").includes(q.toLowerCase().replace(/\s/g, "")));
 
   const fix = (d: Dup, idx: number) => {
     const before = fixed;
@@ -71,23 +77,25 @@ export default function Duplicates() {
   };
 
   return (
-    <Page title="Duplicate Leads" crumb="Acme Realty / Leads / Duplicates">
-      {/* What is this + fix all */}
-      <div className="card row" style={{ gap: 18, padding: 20, borderWidth: 2, borderColor: allFixed ? "var(--green)" : "#fcd34d", background: allFixed ? "#f0fdf4" : "#fffbeb" }}>
-        <span style={{ width: 52, height: 52, borderRadius: 14, display: "inline-flex", alignItems: "center", justifyContent: "center", background: allFixed ? "#dcfce7" : "#fef3c7", color: allFixed ? "var(--green)" : "#b45309" }}>
-          {allFixed ? <CheckCircle2Icon size={26} /> : <CopyIcon size={26} />}
-        </span>
-        <div style={{ flex: 1 }}>
-          {allFixed ? (
-            <><b style={{ fontSize: 18 }}>All clean! No duplicate leads.</b><div className="muted small">Every phone number is saved only once now.</div></>
-          ) : (
-            <>
-              <b style={{ fontSize: 18 }}>{TOTAL_NUMBERS - fixedCount} phone numbers are saved more than once</b>
-              <div className="muted small" style={{ marginTop: 2 }}>The same customer came in again (e.g. filled the Meta form twice). Keep one copy and remove the extras, so two agents don&apos;t call the same person.</div>
-            </>
-          )}
+    <Page title="Duplicate Leads" count={TOTAL_NUMBERS - fixedCount} crumb="Acme Realty / Leads / Duplicates"
+      actions={allFixed ? undefined : <button className="btn primary sm" onClick={() => setConfirmAll(true)}><WandSparklesIcon size={14} /> Fix all automatically</button>}>
+      {/* the numbers that matter: click one to see only those */}
+      <div className="dp-tiles">
+        {([
+          ["all", TOTAL_NUMBERS - fixedCount, "Numbers saved twice or more", "#b45309", CopyIcon, `${TOTAL_EXTRA} extra copies`],
+          ["agents", Math.round((TOTAL_NUMBERS - fixedCount) * 0.41), "Given to 2+ agents", "#dc2626", UsersIcon, "same customer, two callers"],
+          ["called", Math.round((TOTAL_NUMBERS - fixedCount) * 0.27), "Already called twice", "#7c3aed", PhoneIcon, "wasted calls"],
+          ["campaigns", Math.round((TOTAL_NUMBERS - fixedCount) * 0.59), "In 2+ campaigns", "#2563eb", LayersIcon, "came from different ads"],
+        ] as const).map(([id, n, label, c, Icon, sub]) => (
+          <button key={id} className={`dp-tile ${showOnly === id ? "on" : ""}`} style={{ ["--c" as string]: c }} onClick={() => setShowOnly(id)}>
+            <span className="dp-ico"><Icon size={17} /></span>
+            <span><b>{n.toLocaleString("en-IN")}</b><span className="dp-l">{label}</span><span className="dp-s">{sub}</span></span>
+          </button>
+        ))}
+        <div className="dp-tile done" style={{ ["--c" as string]: "#16a34a" }}>
+          <span className="dp-ico"><CheckCircle2Icon size={17} /></span>
+          <span><b>{fixedCount}</b><span className="dp-l">Fixed today</span><span className="dp-s">extras removed, history kept</span></span>
         </div>
-        {!allFixed && <button className="btn primary" style={{ padding: "11px 20px", fontSize: 14 }} onClick={() => setConfirmAll(true)}><CheckCircle2Icon size={16} /> Fix all automatically</button>}
       </div>
 
       {/* Search */}
@@ -107,7 +115,9 @@ export default function Duplicates() {
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b style={{ fontSize: 15 }}>{d.name}</b> <span className="muted small">· {d.num}</span>
-                  <div className="small muted">
+                  <div className="small muted row" style={{ gap: 6 }}>
+                    {!isFixed && manyAgents(d) && <span className="badge t-red">{new Set(d.copies.map((c) => c.agent).filter((a) => a !== "—")).size} agents</span>}
+                    {!isFixed && calledTwice(d) && <span className="badge t-violet">called {d.copies.reduce((a, c) => a + c.calls, 0)}×</span>}
                     {isFixed ? <>Kept the copy in <b>{d.copies[fixed[d.num]].campaign}</b></> : <>Saved <b style={{ color: "#b45309" }}>{d.copies.length} times</b> · in {new Set(d.copies.map((c) => c.campaign)).size} campaign{new Set(d.copies.map((c) => c.campaign)).size > 1 ? "s" : ""}</>}
                   </div>
                 </div>
@@ -154,7 +164,7 @@ export default function Duplicates() {
             </div>
           );
         })}
-        {shown.length === 0 && <div className="card muted small" style={{ textAlign: "center", padding: 30 }}>No duplicates found for “{q}”.</div>}
+        {shown.length === 0 && <div className="card muted small" style={{ textAlign: "center", padding: 30 }}>{allFixed ? "All clean! Every phone number is saved only once." : q ? <>No duplicates found for “{q}”.</> : "Nothing in this group."}</div>}
       </div>
 
       {!allFixed && <div className="xs muted" style={{ textAlign: "center" }}>Showing {DUPS.length} of {TOTAL_NUMBERS} numbers</div>}

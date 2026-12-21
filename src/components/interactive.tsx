@@ -244,9 +244,18 @@ export function Floating({ anchor, open, onClose, children, estHeight = 260, con
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => { if (e.type === "scroll") { const t = e.target; const a = anchor.current; if (a && t !== document && t !== window && !(t instanceof Node && t.contains(a))) return; } onClose(); };
+    // click outside (not on the button that opened it, not inside a dropdown list) or Esc closes it
+    const down = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || box.current?.contains(t) || anchor.current?.contains(t) || t.closest?.(".sel-pop, .sel-scrim, .float, .modal, .modal-back")) return;
+      onClose();
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open || !rect || typeof document === "undefined") return null;
   const up = rect.bottom + estHeight > window.innerHeight - 8 && rect.top > estHeight;

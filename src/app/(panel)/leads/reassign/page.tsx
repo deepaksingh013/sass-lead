@@ -1,87 +1,213 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRightIcon, CheckIcon, FilterXIcon, HistoryIcon, InboxIcon, RefreshCwIcon, UserXIcon, XIcon } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Badge, Card, Note } from "@/components/ui";
-import { Chips, ToggleRow, useSelection, useToast } from "@/components/interactive";
-import type { Tone } from "@/lib/data";
-import { ChevronDownIcon } from "lucide-react";
-import { NoResults, SearchBox, matches } from "@/components/search";
+import { Card } from "@/components/ui";
+import { Toggle, useSelection, useToast } from "@/components/interactive";
+import { SearchBox } from "@/components/search";
 import { Select } from "@/components/select";
+import { StatusPill } from "@/components/status-fields";
+import { useLeadView } from "@/components/lead-view";
+import { Truncate } from "@/components/truncate";
+import { ALL_LEADS, CAMPAIGNS, PICK_USERS, SAMPLE_LEADS, type Lead } from "@/lib/data";
+import { NEXT, remarkOf } from "@/lib/lead-meta";
+import { useImportedLeads } from "@/lib/imported-leads";
+import { useStatusConfig } from "@/lib/status-config";
 
-const LEADS: { id: string; name: string; status: string; tone: Tone; why: string; owner: string; branch: string; touched: string }[] = [
-  { id: "1", name: "Irfan Ali", status: "Not Interested", tone: "red", why: "Budget mismatch", owner: "Rohit Nair", branch: "Mumbai", touched: "45 days ago" },
-  { id: "2", name: "Shreya M.", status: "Not Reachable", tone: "gray", why: "6 attempts", owner: "Rohit Nair", branch: "Mumbai", touched: "12 days ago" },
-  { id: "3", name: "Kavya N.", status: "Call Back", tone: "amber", why: "Overdue 5 days", owner: "Arjun Das", branch: "Mumbai", touched: "5 days ago" },
-  { id: "4", name: "Pooja Shah", status: "Booked", tone: "teal", why: "A-1204", owner: "Priya Sharma", branch: "Mumbai", touched: "3 days ago" },
-  { id: "5", name: "Tarun M.", status: "Lost to competitor", tone: "red", why: "Bought Lodha", owner: "Fatima Khan", branch: "Thane", touched: "90 days ago" },
-  { id: "6", name: "Harish Patil", status: "Interested", tone: "green", why: "Owner leaving", owner: "Arjun Das", branch: "Mumbai", touched: "2 days ago" },
-  { id: "7", name: "Meera Joshi", status: "Site Visit Fixed", tone: "blue", why: "Sat 11 AM", owner: "Sneha Iyer", branch: "Pune", touched: "Today" },
-];
+const NOBODY = "__nobody";
+/** days since last activity ("Today, …", "Yesterday, …", "17 Dec, …"; demo today = 20 Dec) */
+const idleDays = (a: string) => (/^(Today|Just now)/.test(a) ? 0 : a.startsWith("Yesterday") ? 1 : ((m) => (m ? 20 - Number(m[1]) : 30))(/^(\d+) Dec/.exec(a)));
+const IDLE = [{ value: "any", label: "Any time" }, { value: "3", label: "No work for 3+ days" }, { value: "7", label: "No work for 7+ days" }, { value: "14", label: "No work for 14+ days" }];
+const REASONS = ["Second try with senior agent", "Owner on leave", "Owner left the company", "Too many leads with owner", "Customer asked for someone else"];
+type Mode = "keep" | "reopen" | "one";
 
 export default function Reassign() {
-  const sel = useSelection(["1", "2", "3", "5", "6"]);
   const toast = useToast();
-  const [mode, setMode] = useState("reopen");
+  const sel = useSelection();
+  const { view } = useLeadView();
+  const { statuses } = useStatusConfig();
+  const imported = useImportedLeads();
+  // the options panel always fits the screen, so its Re-assign button is never below the fold
+  const panel = useRef<HTMLElement>(null);
+  const [panelH, setPanelH] = useState<number>();
+  useEffect(() => {
+    const fit = () => { const el = panel.current; if (el && innerWidth > 1150) setPanelH(Math.max(360, innerHeight - el.getBoundingClientRect().top - 12)); else setPanelH(undefined); };
+    fit(); addEventListener("scroll", fit, { passive: true }); addEventListener("resize", fit);
+    return () => { removeEventListener("scroll", fit); removeEventListener("resize", fit); };
+  }, []);
+  const [changes, setChanges] = useState<Record<string, Partial<Lead>>>({});
+  const rows = useMemo(() => [...imported, ...ALL_LEADS, ...SAMPLE_LEADS].map((l) => ({ ...l, ...changes[l.id] })), [imported, changes]);
+
+  // filters
   const [q, setQ] = useState("");
-  const [history, setHistory] = useState([
-    { when: "12 Oct", ft: "Unassigned → Rohit Nair", branch: "Mumbai", status: "New", by: "Auto rule" },
+  const [status, setStatus] = useState("any");
+  const [owner, setOwner] = useState("any");
+  const [campaign, setCampaign] = useState("any");
+  const [idle, setIdle] = useState("any");
+  const [follow, setFollow] = useState("any");
+  const [limit, setLimit] = useState(50);
+  const owners = [...new Set(rows.map((r) => r.owner).filter(Boolean))] as string[];
+  const shown = rows.filter((r) => (status === "any" || r.status === status)
+    && (owner === "any" || (owner === NOBODY ? !r.owner : r.owner === owner))
+    && (campaign === "any" || r.campaign.includes(campaign))
+    && (idle === "any" || idleDays(r.activity) >= Number(idle))
+    && (follow === "any" || (follow === "overdue" ? !!NEXT[r.id]?.overdue : !NEXT[r.id]))
+    && (r.name + r.mobile + (r.owner ?? "") + r.campaign).toLowerCase().replace(/\s/g, "").includes(q.toLowerCase().replace(/\s/g, "")));
+  const filtered = !!q || status !== "any" || owner !== "any" || campaign !== "any" || idle !== "any" || follow !== "any";
+  const clear = () => { setQ(""); setStatus("any"); setOwner("any"); setCampaign("any"); setIdle("any"); setFollow("any"); };
+
+  // re-assign options
+  const [to, setTo] = useState("");
+  const [mode, setMode] = useState<Mode>("keep");
+  const [oneStatus, setOneStatus] = useState("new");
+  const [keepHistory, setKeepHistory] = useState(true);
+  const [summary, setSummary] = useState(true);
+  const [notify, setNotify] = useState(true);
+  const [reason, setReason] = useState(REASONS[0]);
+  const [history, setHistory] = useState<{ when: string; n: number; from: string; to: string; status: string; reason: string }[]>([
+    { when: "18 Dec, 5:40 PM", n: 12, from: "Rohit Nair", to: "Karan Mehta", status: "Status kept", reason: "Owner on leave" },
   ]);
+  const picked = rows.filter((r) => sel.has(r.id));
+  const closed = (id: string) => statuses.find((s) => s.id === id)?.type.startsWith("Closed");
+  const toName = to === NOBODY ? "Nobody (unassigned)" : to;
+  const statusText = mode === "keep" ? "status kept" : mode === "reopen" ? `closed leads re-opened as ${statuses.find((s) => s.id === "new")?.name ?? "New"}` : `all set to ${statuses.find((s) => s.id === oneStatus)?.name}`;
+  const ready = picked.length > 0 && !!to;
+  const sameOwner = !!to && to !== NOBODY && picked.length > 0 && picked.every((p) => p.owner === to);
+
   const submit = () => {
-    setHistory([{ when: "Today", ft: "Rohit Nair → Karan Mehta", branch: "Mumbai", status: "Not Interested → New (re-opened)", by: "Amit V. (TL)" }, ...history]);
-    toast({ title: `${sel.size} leads re-assigned to Karan Mehta`, sub: "Closed leads re-opened as New · history & recordings kept", actions: [{ label: "Undo", light: true }] });
+    if (!ready) return;
+    const before = changes;
+    const next = { ...changes };
+    for (const p of picked) {
+      next[p.id] = { ...next[p.id], owner: to === NOBODY ? null : to, role: to === NOBODY ? "" : "Telecaller", activity: "Just now", activitySub: `Re-assigned: ${reason}`,
+        ...(mode === "one" ? { status: oneStatus } : mode === "reopen" && closed(p.status) ? { status: "new" } : {}) };
+    }
+    setChanges(next);
+    const froms = [...new Set(picked.map((p) => p.owner ?? "Unassigned"))];
+    setHistory([{ when: "Just now", n: picked.length, from: froms.length > 1 ? `${froms.length} people` : froms[0], to: toName, status: statusText, reason }, ...history]);
+    toast({ title: `${picked.length} lead${picked.length > 1 ? "s" : ""} re-assigned to ${toName}`, sub: `${statusText[0].toUpperCase()}${statusText.slice(1)} · ${keepHistory ? "history & recordings kept" : "fresh start"}`, actions: [{ label: "Undo", light: true, onClick: () => { setChanges(before); setHistory((h) => h.slice(1)); } }] });
     sel.clear();
   };
+
   return (
     <Page title="Re-assign Leads" crumb="Acme Realty / Leads / Re-assign">
-      <div className="row">
-        <SearchBox value={q} onChange={setQ} placeholder="Search lead, owner or reason" width={300} />
-        <button className="btn">Branch: All <ChevronDownIcon size={14} /></button><button className="btn">Status: Any (incl. closed) <ChevronDownIcon size={14} /></button><button className="btn">Owner: Any <ChevronDownIcon size={14} /></button><button className="btn">Last touched: &gt; 7 days <ChevronDownIcon size={14} /></button>
-        <span className="muted small ml-auto">Re-assign is allowed from every status — you decide the new status</span>
-      </div>
-      <div className="grid main-side" style={{ gridTemplateColumns: "minmax(0,1fr) 430px" }}>
-        <div className="col">
-          <Card title="Leads" sub={`${sel.size} selected`} flush right={<span className="link small">Re-assign selected →</span>}>
-            <table className="tbl mt8">
-              <thead><tr><th /><th>Lead</th><th>Status now</th><th>Why</th><th>Owner</th><th>Branch</th><th>Last touched</th></tr></thead>
-              <tbody>
-                {LEADS.filter((l) => matches(q, ...Object.values(l).filter((v) => typeof v === "string") as string[])).map((l) => (
-                  <tr key={l.id} className={sel.has(l.id) ? "sel" : ""}>
-                    <td><input type="checkbox" className="cb" checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} /></td>
-                    <td className="b">{l.name}</td><td><Badge tone={l.tone}>{l.status}</Badge></td><td>{l.why}</td><td>{l.owner}</td><td>{l.branch}</td><td>{l.touched}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-          <Card title="Re-assign history of Irfan Ali" flush>
-            <table className="tbl mt8">
-              <thead><tr><th>When</th><th>From → To</th><th>Branch</th><th>Status</th><th>By</th></tr></thead>
-              <tbody>{history.map((h, i) => <tr key={i}><td>{h.when}</td><td>{h.ft}</td><td>{h.branch}</td><td>{h.status}</td><td>{h.by}</td></tr>)}</tbody>
+      <div className="ra-layout">
+        {/* ---------- left: find & tick leads ---------- */}
+        <div className="col" style={{ gap: 12 }}>
+          <div className="card lv-toolbar">
+            <div className="lv-filters">
+              <SearchBox value={q} onChange={setQ} placeholder="Lead, phone, owner or campaign" />
+              <Select label="Status" value={status} onChange={setStatus} options={[{ value: "any", label: "Any (incl. closed)" }, ...statuses.map((s) => ({ value: s.id, label: s.name, dot: s.color }))]} />
+              <Select label="Owner" value={owner} onChange={setOwner} options={[{ value: "any", label: "Anyone" }, { value: NOBODY, label: "Unassigned" }, ...owners.map((o) => ({ value: o, label: o }))]} />
+              <Select label="Campaign" value={campaign} onChange={setCampaign} options={[{ value: "any", label: "All" }, ...CAMPAIGNS.map((c) => ({ value: c.name, label: c.name }))]} />
+              <Select label="Last worked" value={idle} onChange={setIdle} options={IDLE} />
+              <Select label="Follow-up" value={follow} onChange={setFollow} options={[{ value: "any", label: "Any" }, { value: "overdue", label: "Overdue" }, { value: "none", label: "No follow-up" }]} />
+              {filtered && <button className="lv-clear" title="Clear filters" aria-label="Clear filters" onClick={clear}><FilterXIcon size={15} /></button>}
+            </div>
+          </div>
+
+          {/* selection bar: the main button is right here too */}
+          <div className={`ra-selbar ${sel.size ? "on" : ""}`}>
+            <input type="checkbox" className="cb" aria-label="Tick all shown" checked={shown.length > 0 && shown.slice(0, limit).every((r) => sel.has(r.id))} onChange={(e) => sel.setAll(shown.slice(0, limit).map((r) => r.id), e.target.checked)} />
+            {sel.size ? <b className="small">{sel.size} selected</b> : <span className="small muted">Tick the leads to re-assign · {shown.length.toLocaleString("en-IN")} found</span>}
+            {sel.size > 0 && shown.length > limit && <button className="link small" onClick={() => sel.setAll(shown.map((r) => r.id), true)}>Tick all {shown.length}</button>}
+            {sel.size > 0 && <button className="link small" onClick={() => sel.clear()}>Clear</button>}
+            <button className="btn primary sm ml-auto" disabled={!ready} onClick={submit} title={!to ? "Choose who gets them on the right" : undefined}>
+              <RefreshCwIcon size={14} /> Re-assign {sel.size || ""} {to ? `to ${to === NOBODY ? "nobody" : to.split(" ")[0]}` : ""}
+            </button>
+          </div>
+
+          <div className="card flush">
+            {shown.length === 0 ? (
+              <div className="col" style={{ alignItems: "center", padding: "40px 20px", gap: 8 }}>
+                <InboxIcon size={32} color="#cbd5e1" /><b>No leads match</b>
+                {filtered && <button className="btn sm" onClick={clear}><FilterXIcon size={14} /> Clear filters</button>}
+              </div>
+            ) : (
+              <div className="ra-scroll">
+                <table className="tbl">
+                  <thead><tr><th style={{ width: 36 }} /><th>Lead</th><th>Status now</th><th>Owner</th><th>Campaign</th><th>Last worked</th><th>Last note</th></tr></thead>
+                  <tbody>
+                    {shown.slice(0, limit).map((l) => {
+                      const d = idleDays(l.activity);
+                      return (
+                        <tr key={l.id} className={sel.has(l.id) ? "sel" : ""} onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input")) sel.toggle(l.id); }} style={{ cursor: "pointer" }}>
+                          <td><input type="checkbox" className="cb" aria-label={`Select ${l.name}`} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} /></td>
+                          <td><button className="b lv-namebtn" onClick={() => view(l)}>{l.name}</button><div className="xs muted">+91 {l.mobile}</div></td>
+                          <td><StatusPill id={l.status} /></td>
+                          <td className="small nowrap-text">{l.owner ?? <span className="faint">Unassigned</span>}</td>
+                          <td className="small"><Truncate text={l.campaign} max={170} /></td>
+                          <td className={`small nowrap-text ${d >= 7 ? "red b" : ""}`}>{d === 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`}</td>
+                          <td className="small"><Truncate text={remarkOf(l)} max={200} /></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {shown.length > limit && <div className="row" style={{ justifyContent: "center", padding: 10 }}><button className="btn sm" onClick={() => setLimit(limit + 50)}>Show 50 more ({shown.length - limit} left)</button></div>}
+              </div>
+            )}
+          </div>
+
+          <Card title={<span className="row" style={{ gap: 6 }}><HistoryIcon size={15} /> Recent re-assigns</span>} flush>
+            <table className="tbl">
+              <thead><tr><th>When</th><th>Leads</th><th>From → To</th><th>Status</th><th>Reason</th></tr></thead>
+              <tbody>{history.map((h, i) => <tr key={i}><td className="small nowrap-text">{h.when}</td><td className="b">{h.n}</td><td className="small">{h.from} → <b>{h.to}</b></td><td className="small">{h.status}</td><td className="small muted">{h.reason}</td></tr>)}</tbody>
             </table>
           </Card>
         </div>
-        <Card title={`Re-assign ${sel.size} leads`} style={{ borderColor: "#2b59ff" }}>
-          <div className="col" style={{ gap: 12 }}>
-            <div className="field"><label>Assign to</label><Select options={["Karan Mehta (Mumbai \u00b7 Team Amit V.)", "Priya Sharma (Mumbai \u00b7 Team Amit V.)", "Fatima Khan (Mumbai \u00b7 Team Amit V.)"]} /></div>
-            <Chips options={["One person", "Other branch", "Unassigned pool"]} value="One person" />
-            <b className="small">What happens to status?</b>
-            {[["keep", "Keep current status", "Call Back stays Call Back"], ["reopen", "Re-open closed leads as: New ▾", "Not Interested / Lost → New · open leads keep status"], ["one", "Set all to one status ▾", "e.g. Retry – Fresh Call"]].map(([k, t, s]) => (
-              <button key={k} className="card" onClick={() => setMode(k)} style={{ padding: 12, textAlign: "left", cursor: "pointer", borderColor: mode === k ? "#2b59ff" : undefined }}>
-                <b className="small">{t}</b><div className="xs muted">{s}</div>
-              </button>
-            ))}
-            <div>
-              <ToggleRow on>Keep follow-ups, history, recordings &amp; transcripts</ToggleRow>
-              <ToggleRow on>Give new owner the last call summary</ToggleRow>
-              <ToggleRow on>Notify old owner</ToggleRow>
-              <ToggleRow>Reset attempts</ToggleRow>
-            </div>
-            <div className="field"><label>Reason</label><input className="input" defaultValue="Second try with senior agent" /></div>
-            <Note>Booked leads need a manager. Your role allows re-assigning closed leads (setting: &quot;Re-assign closed leads&quot;).</Note>
-            <div className="row between"><button className="btn" onClick={sel.clear}>Cancel</button><button className="btn primary" disabled={!sel.size} onClick={submit}>Re-assign {sel.size} leads</button></div>
+
+        {/* ---------- right: options, the button is always visible ---------- */}
+        <aside ref={panel} className={`card ra-panel ${ready ? "ready" : ""}`} style={panelH ? { maxHeight: panelH } : undefined}>
+          <div className="ra-head">
+            <RefreshCwIcon size={17} />
+            <div style={{ flex: 1 }}><b>Re-assign {picked.length || ""} lead{picked.length === 1 ? "" : "s"}</b><div className="xs muted">{picked.length ? `${picked.filter((p) => closed(p.status)).length} closed · ${picked.filter((p) => !p.owner).length} unassigned` : "Tick leads on the left"}</div></div>
           </div>
-        </Card>
+
+          <div className="ra-body">
+            <div className="ra-sec">
+              <span className="ra-n">1</span><b className="small">Give them to</b>
+              <Select value={to} onChange={setTo} options={[{ value: "", label: "Choose a person…" }, ...PICK_USERS.map((u) => ({ value: u.name, label: u.name, sub: u.leave ? "on leave" : `${u.pending} pending`, disabled: u.leave })), { value: NOBODY, label: "Nobody (unassigned pool)", sub: "anyone can pick" }]} />
+              {sameOwner && <div className="xs" style={{ color: "var(--amber)" }}>These leads already belong to {to}.</div>}
+            </div>
+
+            <div className="ra-sec">
+              <span className="ra-n">2</span><b className="small">Status after re-assign</b>
+              {([["keep", "Keep the same status", "Call Back stays Call Back"], ["reopen", "Re-open closed leads as New", "Not Interested → New · open leads keep their status"], ["one", "Set all to one status", "Choose the status below"]] as const).map(([k, t, s]) => (
+                <button key={k} className={`im-choice ra-choice ${mode === k ? "on" : ""}`} onClick={() => setMode(k)}><span className="im-radio" /><span><b className="small">{t}</b><span className="xs muted" style={{ display: "block" }}>{s}</span></span></button>
+              ))}
+              {mode === "one" && <Select value={oneStatus} onChange={setOneStatus} options={statuses.filter((s) => s.active).map((s) => ({ value: s.id, label: s.name, dot: s.color }))} />}
+            </div>
+
+            <div className="ra-sec">
+              <span className="ra-n">3</span><b className="small">Reason</b>
+              <div className="row" style={{ gap: 5 }}>{REASONS.map((r) => <button key={r} className={`chip ${reason === r ? "on" : ""}`} style={{ fontSize: 11.5 }} onClick={() => setReason(r)}>{r}</button>)}</div>
+              <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Or type a reason" />
+            </div>
+
+            <div className="ra-sec">
+              <b className="small">Options</b>
+              <label className="ra-opt"><Toggle on={keepHistory} onChange={setKeepHistory} /> Keep follow-ups, notes &amp; recordings</label>
+              <label className="ra-opt"><Toggle on={summary} onChange={setSummary} /> Give new owner the last call summary</label>
+              <label className="ra-opt"><Toggle on={notify} onChange={setNotify} /> Tell the old owner</label>
+            </div>
+          </div>
+
+          {/* always visible */}
+          <div className="ra-foot">
+            <div className="small" style={{ marginBottom: 8 }}>
+              {ready ? <><b>{picked.length}</b> lead{picked.length > 1 ? "s" : ""} <ArrowRightIcon size={12} /> <b>{toName}</b> · {statusText}</>
+                : <span className="muted">{!picked.length ? "1 · Tick leads on the left" : "Choose who gets them (step 1)"}</span>}
+            </div>
+            <div className="row nowrap" style={{ gap: 8 }}>
+              <button className="btn" disabled={!sel.size} onClick={() => sel.clear()}><XIcon size={14} /> Clear</button>
+              <button className="btn primary" style={{ flex: 1, justifyContent: "center", padding: "10px" }} disabled={!ready} onClick={submit}>
+                {to === NOBODY ? <UserXIcon size={15} /> : <CheckIcon size={15} />} Re-assign {picked.length || ""} lead{picked.length === 1 ? "" : "s"}
+              </button>
+            </div>
+          </div>
+        </aside>
       </div>
     </Page>
   );

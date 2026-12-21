@@ -1,17 +1,54 @@
-import type { Lead } from "./data";
+import { SAMPLE_LEADS, type Lead } from "./data";
 
 /* Lead helpers shared by All Leads, the lead view drawer and search. Demo values stand in for real lead fields. */
 
-/** Demo next follow-up per lead (the real app reads this from the lead's follow-up). */
-export const NEXT: Record<string, { when: string; today?: boolean; overdue?: boolean }> = {
-  "ravi-kulkarni": { when: "Today, 4:30 PM", today: true },
-  "anita-rao": { when: "Today, 6:00 PM", today: true },
-  "deepak-singh": { when: "Sat, 11:00 AM" },
-  "pooja-shah": { when: "Yesterday, 6:00 PM", overdue: true },
-  "shreya-m": { when: "15 Dec, 11:00 AM", overdue: true },
-  "nikhil-bose": { when: "Tomorrow, 11:00 AM" },
-  "lata-menon": { when: "Today, 7:30 PM", today: true },
+/** Demo clock: "now" is 20 Dec 2026, 3:00 PM. */
+export const NOW_TS = 20 * 1440 + 15 * 60;
+
+export interface FollowUp {
+  when: string; // "Today, 4:30 PM"
+  ts: number; // minutes, for sorting
+  day: number; // day of December
+  today?: boolean; // due later today
+  tomorrow?: boolean;
+  overdue?: boolean;
+  lateHrs?: number; // how late, when overdue
+}
+const clock = (h: number, m: number) => `${h > 12 ? h - 12 : h || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+/** a follow-up on `day` December at h:m */
+export function followUpAt(day: number, h: number, m = 0): FollowUp {
+  const ts = day * 1440 + h * 60 + m;
+  const name = day === 20 ? "Today" : day === 19 ? "Yesterday" : day === 21 ? "Tomorrow" : `${day} Dec`;
+  const overdue = ts < NOW_TS;
+  return { when: `${name}, ${clock(h, m)}`, ts, day, overdue: overdue || undefined, today: (!overdue && day === 20) || undefined, tomorrow: day === 21 || undefined, lateHrs: overdue ? Math.round((NOW_TS - ts) / 60) : undefined };
+}
+
+const hashOf = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+
+/** Next follow-up per lead (the real app reads this from the lead's follow-up). Sample leads get demo ones below. */
+export const NEXT: Record<string, FollowUp> = {
+  "ravi-kulkarni": followUpAt(20, 16, 30),
+  "anita-rao": followUpAt(20, 18),
+  "deepak-singh": followUpAt(26, 11),
+  "pooja-shah": followUpAt(19, 18),
+  "shreya-m": followUpAt(15, 11),
+  "nikhil-bose": followUpAt(21, 11),
+  "lata-menon": followUpAt(20, 19, 30),
 };
+/** demo: follow-ups for the generated sample leads, spread over the last week and the next one */
+export function seedFollowUps(leads: { id: string; status: string }[]) {
+  for (const l of leads) {
+    if (NEXT[l.id]) continue;
+    const h = hashOf(l.id);
+    const wants = ["callback", "interested", "holding"].includes(l.status) || (l.status === "pending" && h % 3 === 0);
+    if (!wants) continue;
+    const offset = [-6, -3, -2, -1, -1, 0, 0, 0, 0, 0, 1, 1, 2, 3, 5, 7][h % 16];
+    const hour = 10 + ((h >> 4) % 9);
+    NEXT[l.id] = followUpAt(20 + offset, hour, ((h >> 8) % 4) * 15);
+  }
+}
+/** "3 hrs", "2 days" */
+export const lateText = (hrs = 0) => (hrs < 1 ? "just now" : hrs < 24 ? `${hrs} hr${hrs > 1 ? "s" : ""}` : `${Math.floor(hrs / 24)} day${hrs >= 48 ? "s" : ""}`);
 
 /** Demo date & time each lead was added (the real app stores created_at). */
 export const ADDED_ON: Record<string, { at: string; day: "today" | "yesterday" | "week" | "older" }> = {
@@ -42,3 +79,5 @@ export const REMARKS = [
 ];
 export const remarkOf = (l: Lead) => (l.activitySub && !/^(Imported|Updated by|Assigned|Added)/.test(l.activitySub) ? l.activitySub : REMARKS[[...l.id].reduce((a, c) => a + c.charCodeAt(0), 0) % REMARKS.length]);
 export const platformOf = (l: Lead) => (l.campaign.includes("Instagram") ? "Instagram" : l.campaign.includes("Facebook") ? "Facebook" : "Other");
+
+seedFollowUps(SAMPLE_LEADS);

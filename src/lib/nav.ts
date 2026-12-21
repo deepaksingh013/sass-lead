@@ -1,67 +1,85 @@
-import { AtSign, Mail, Infinity as MetaIcon, AlarmClock, ArrowLeftRight, BarChart3, Building2, ClipboardCheck, CloudUpload, Copy, FileAudio, HeartPulse, Inbox, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, ListChecks, Megaphone, MessageCircle, Mic, Network, PhoneCall, Plug, RefreshCw, ScrollText, Settings, ShieldCheck, Sun, Tags, ToggleRight, Upload, UserCog, Users, Zap, type LucideIcon } from "lucide-react";
+import { AtSign, Mail, Infinity as MetaIcon, AlarmClock, ArrowLeftRight, BarChart3, Building2, CloudUpload, Copy, FileAudio, HeartPulse, Inbox, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, ListChecks, Megaphone, MessageCircle, Mic, Network, PhoneCall, Plug, RefreshCw, ScrollText, Settings, ShieldCheck, Tags, ToggleRight, Upload, UserCog, Users, CalendarClock, type LucideIcon } from "lucide-react";
 import type { Role } from "./auth";
+import { NEXT } from "./lead-meta";
+
+const OVERDUE_COUNT = Object.values(NEXT).filter((n) => n.overdue).length;
 
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
   count?: number;
+  /** colour of the count: red = needs action now */
+  tone?: "red" | "blue" | "green" | "amber";
   roles?: Role[]; // if omitted: admin + tl
 }
 export interface NavSection {
   title: string;
   items: NavItem[];
+  /** can be folded away (open unless set false) */
+  collapsible?: boolean;
+  defaultOpen?: boolean;
 }
 
 const ALL: Role[] = ["admin", "tl", "agent"];
+const DUE_TODAY = Object.values(NEXT).filter((n) => n.today).length;
 
+/** Most-used first: today's work, then leads, then the rest. Settings start folded. */
 export const CLIENT_NAV: NavSection[] = [
   {
-    title: "Main",
+    title: "Today",
     items: [
-      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { label: "My Day", href: "/my-day", icon: Sun, roles: ALL },
-      { label: "My Leads", href: "/my-leads", icon: ListChecks, roles: ["agent"] },
-      { label: "Campaigns", href: "/campaigns", icon: Megaphone },
-      { label: "All Leads", href: "/leads", icon: Users },
-      { label: "Import Leads", href: "/import", icon: Upload },
-      { label: "Re-assign Leads", href: "/leads/reassign", icon: RefreshCw },
-      { label: "Duplicate Leads", href: "/duplicates", icon: Copy },
-      { label: "Lead Transfer", href: "/transfer", icon: ArrowLeftRight },
-      { label: "Overdue Leads", href: "/overdue", icon: AlarmClock, count: 38 },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ALL },
+      { label: "Follow-ups", href: "/follow-ups", icon: CalendarClock, count: DUE_TODAY, tone: "blue", roles: ALL },
+      { label: "Overdue Leads", href: "/overdue", icon: AlarmClock, count: OVERDUE_COUNT, tone: "red", roles: ALL },
+      { label: "WhatsApp Inbox", href: "/whatsapp", icon: MessageCircle, count: 9, tone: "green", roles: ALL },
     ],
   },
   {
-    title: "Calls & Recordings",
+    title: "Leads",
+    collapsible: true,
+    items: [
+      { label: "All Leads", href: "/leads", icon: Users },
+      { label: "My Leads", href: "/my-leads", icon: ListChecks, roles: ["agent"] },
+      { label: "Campaigns", href: "/campaigns", icon: Megaphone },
+      { label: "Import Leads", href: "/import", icon: Upload },
+      { label: "Re-assign Leads", href: "/leads/reassign", icon: RefreshCw },
+      { label: "Lead Transfer", href: "/transfer", icon: ArrowLeftRight },
+      { label: "Duplicate Leads", href: "/duplicates", icon: Copy, count: 535, tone: "amber" },
+    ],
+  },
+  {
+    title: "Calls & Email",
+    collapsible: true,
     items: [
       { label: "Call Logs & Recordings", href: "/calls", icon: PhoneCall },
       { label: "Upload Recordings", href: "/uploads", icon: FileAudio, roles: ALL },
       { label: "Email", href: "/email", icon: Mail, roles: ALL },
-      { label: "WhatsApp Inbox", href: "/whatsapp", icon: MessageCircle, count: 9, roles: ALL },
     ],
   },
   {
-    title: "Team",
+    title: "Team & Reports",
+    collapsible: true,
     items: [
-      { label: "Branches", href: "/branches", icon: Building2, roles: ["admin"] },
-      { label: "Team Hierarchy", href: "/hierarchy", icon: Network },
+      { label: "Reports", href: "/reports", icon: BarChart3 },
       { label: "Users", href: "/users", icon: UserCog, roles: ["admin"] },
+      { label: "Team Hierarchy", href: "/hierarchy", icon: Network },
+      { label: "Branches", href: "/branches", icon: Building2, roles: ["admin"] },
     ],
   },
-  { title: "Insights", items: [{ label: "Reports", href: "/reports", icon: BarChart3 }] },
   {
-    title: "Setup",
+    title: "Settings",
+    collapsible: true,
+    defaultOpen: false,
     items: [
-      { label: "Setup Checklist", href: "/setup/checklist", icon: ClipboardCheck, roles: ["admin"] },
-      { label: "Roles & Hierarchy", href: "/setup/roles", icon: ShieldCheck, roles: ["admin"] },
       { label: "Call Statuses", href: "/setup/statuses", icon: Tags, roles: ["admin"] },
       { label: "Meta Lead Ads", href: "/setup/lead-sources", icon: MetaIcon, roles: ["admin"] },
+      { label: "Roles & Hierarchy", href: "/setup/roles", icon: ShieldCheck, roles: ["admin"] },
       { label: "Email Settings", href: "/setup/email", icon: AtSign, roles: ["admin"] },
       { label: "Calling Settings", href: "/setup/calling", icon: Settings, roles: ["admin"] },
       { label: "Connect Provider", href: "/setup/calling/connect", icon: Plug, roles: ["admin"] },
       { label: "Transcription Settings", href: "/setup/transcription", icon: Mic, roles: ["admin"] },
       { label: "Sarvam Keys", href: "/setup/keys", icon: KeyRound, roles: ["admin"] },
-      { label: "Automations", href: "/setup/automations", icon: Zap, roles: ["admin"] },
     ],
   },
 ];
@@ -116,7 +134,6 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
     color: "#facc15",
     items: [
       [26, "Dashboard", "/dashboard"],
-      [27, "My Day", "/my-day"],
       [28, "Campaigns", "/campaigns"],
       [29, "Campaign Leads", "/campaigns/skyline-fb"],
       [30, "Recordings Popup", "/campaigns/skyline-fb?open=recordings"],
@@ -143,8 +160,8 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
       [48, "Transfer Leads Popup", "/campaigns/skyline-fb?open=transfer"],
       [49, "Lead Transfer", "/transfer"],
       [50, "Overdue Leads", "/overdue"],
+      [51, "Follow-ups", "/follow-ups"],
       [53, "WhatsApp Inbox", "/whatsapp"],
-      [54, "Automations", "/setup/automations"],
       [55, "Branches & Branch Teams", "/branches"],
       [56, "Team Hierarchy", "/hierarchy"],
       [57, "Users & Lead Transfer", "/users"],
@@ -155,7 +172,6 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
     group: "Setup & Platform",
     color: "#f472b6",
     items: [
-      [60, "Setup Checklist", "/setup/checklist"],
       [61, "Roles & Hierarchy", "/setup/roles"],
       [62, "Call Statuses", "/setup/statuses"],
       [69, "Email Settings (company ID / Gmail / Outlook)", "/setup/email"],

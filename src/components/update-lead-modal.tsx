@@ -1,22 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, MailIcon, MapPinIcon, MessageCircleIcon, MicIcon, PhoneIcon, PlayIcon, UserIcon } from "lucide-react";
+import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MessageCircleIcon, MicIcon, PhoneIcon, PlayIcon, UserIcon } from "lucide-react";
 import { Avatar, StatusBadge } from "./ui";
 import { Modal, Toggle, useToast } from "./interactive";
 import { Select } from "./select";
 import { FieldInput, StatusIcon, prettyDate, useQuickTimes } from "./status-fields";
 import { useStatusConfig } from "@/lib/status-config";
-import { INDIAN_STATES, isPincode, locationOf, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
+import { INDIAN_STATES, isPincode, locationOf, saveExtra, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
+import { CustomFieldInput } from "./custom-fields";
 import { LEAD_EMAILS, type Lead } from "@/lib/data";
 
 export type LeadDetails = { name: string; email: string; pincode: string; state: string };
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
 /**
- * Update popup for telecallers:
- *  • Customer details — fill what the form did not send (shown as "Missing"), or correct it
- *  • What happened on the call — statuses and their questions come from Setup → Call Statuses
+ * Update popup for telecallers, in two simple tabs:
+ *  • Call update — what happened on the call (statuses and their questions come from Setup → Call Statuses)
+ *  • Customer details — fill what the form did not send (shown as "Missing"), or correct it; includes the client's own fields
  * Details can be saved on their own, without changing the status.
  */
 export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
@@ -37,14 +38,17 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   const [d, setD] = useState<LeadDetails>(start);
   const [autoState, setAutoState] = useState(false);
   const [stateByHand, setStateByHand] = useState(false);
-  const missingKeys = (["email", "pincode", "state"] as const).filter((k) => !start[k]);
-  const [open, setOpen] = useState(missingKeys.length > 0);
-  const changed = (Object.keys(start) as (keyof LeadDetails)[]).filter((k) => d[k].trim() !== start[k]);
+  const [tab, setTab] = useState<"call" | "details">("call");
+  // the client's own fields (Budget, Address…)
+  const startExtra = useMemo(() => ({ ...cols.extra[lead.id] }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [extra, setExtra] = useState<Record<string, string>>(startExtra);
+  const extraChanged = cols.custom.filter((f) => (extra[f.id] ?? "").trim() !== (startExtra[f.id] ?? ""));
+  const changed = [...(Object.keys(start) as (keyof LeadDetails)[]).filter((k) => d[k].trim() !== start[k]), ...extraChanged.map((f) => f.id)];
   const badEmail = !!d.email && !isEmail(d.email);
   const badPin = !!d.pincode && !isPincode(d.pincode);
   const badName = d.name.trim().length < 2;
   const detailsOk = !badEmail && !badPin && !badName;
-  const stillMissing = (["email", "pincode", "state"] as const).filter((k) => !d[k].trim()).length;
+  const stillMissing = (["email", "pincode", "state"] as const).filter((k) => !d[k].trim()).length + cols.custom.filter((f) => !(extra[f.id] ?? "").trim()).length;
 
   const setPincode = (v: string) => {
     const pin = v.replace(/\D/g, "").slice(0, 6);
@@ -83,11 +87,12 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
     const det = { name: d.name.trim(), email: d.email.trim(), pincode: d.pincode, state: d.state };
     if (det.email) LEAD_EMAILS[lead.id] = det.email;
     if (changed.some((k) => k === "pincode" || k === "state")) saveLeadCols({ values: { ...cols.values, [lead.id]: { pincode: det.pincode, state: det.state } } });
+    if (extraChanged.length) saveExtra(lead.id, Object.fromEntries(extraChanged.map((f) => [f.id, (extra[f.id] ?? "").trim()])));
     onSave(status ?? lead.status, det);
   };
 
   return (
-    <Modal open onClose={onClose} title="Update lead" sub="Fill missing details and what happened on the call"
+    <Modal open onClose={onClose} title="Update lead" sub="What happened on the call, and the customer's details"
       footer={<>
         <span className="small" style={{ color: ready ? "var(--ink)" : "var(--muted)", fontWeight: ready ? 600 : 400 }}>{summary}</span>
         <button className="btn ml-auto" onClick={onClose}>Cancel</button>
@@ -105,35 +110,39 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
         {lead.recordings > 0 && <button className="btn sm soft" title="Play last call" onClick={() => toast({ title: "Playing last call (2:48)" })}><PlayIcon size={15} /> {lead.recordings}</button>}
       </div>
 
-      {/* Customer details */}
-      <div className={`ud-box ${stillMissing ? "warn" : ""}`}>
-        <button type="button" className="ud-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <UserIcon size={16} />
-          <b className="small">Customer details</b>
-          {stillMissing > 0
-            ? <span className="ud-pill warn"><AlertCircleIcon size={12} /> {stillMissing} missing</span>
-            : <span className="ud-pill ok"><CheckCircle2Icon size={12} /> Complete</span>}
-          {changed.length > 0 && <span className="ud-pill edit">{changed.length} changed</span>}
-          <ChevronDownIcon size={16} className="ml-auto" style={{ transform: open ? "rotate(180deg)" : undefined, transition: ".15s", color: "var(--muted)" }} />
+      {/* Two tabs */}
+      <div className="ud-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "call"} className={`ud-tab ${tab === "call" ? "on" : ""}`} onClick={() => setTab("call")}>
+          <PhoneCallIcon size={15} /> Call update {s && <span className="ud-pill ok"><CheckIcon size={11} /> {s.name}</span>}
         </button>
-        {open && (
-          <div className="ud-grid">
-            <Detail label="Name" icon={<UserIcon size={14} />} missing={false} error={badName ? "Enter the customer's name" : ""}>
-              <input className="input" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
-            </Detail>
-            <Detail label="Email" icon={<MailIcon size={14} />} missing={!d.email} error={badEmail ? "Check the email" : ""}>
-              <input className="input" type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value.trim() })} placeholder="name@gmail.com" />
-            </Detail>
-            <Detail label="Pincode" icon={<MapPinIcon size={14} />} missing={!d.pincode} error={badPin ? "Enter a 6-digit pincode" : ""}>
-              <input className="input" inputMode="numeric" value={d.pincode} onChange={(e) => setPincode(e.target.value)} placeholder="400069" />
-            </Detail>
-            <Detail label="State" icon={<MapPinIcon size={14} />} missing={!d.state} hint={autoState && d.state ? "Filled from pincode" : ""}>
-              <Select value={d.state} onChange={(v) => { setD({ ...d, state: v }); setAutoState(false); setStateByHand(true); }} options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} />
-            </Detail>
-          </div>
-        )}
+        <button role="tab" aria-selected={tab === "details"} className={`ud-tab ${tab === "details" ? "on" : ""}`} onClick={() => setTab("details")}>
+          <ClipboardListIcon size={15} /> Customer details
+          {stillMissing > 0 ? <span className="ud-pill warn"><AlertCircleIcon size={11} /> {stillMissing} missing</span> : <span className="ud-pill ok"><CheckCircle2Icon size={11} /> Complete</span>}
+          {changed.length > 0 && <span className="ud-pill edit">{changed.length} changed</span>}
+        </button>
       </div>
 
+      {tab === "details" ? (
+        <div className="ud-grid" style={{ padding: 0 }}>
+          <Detail label="Name" icon={<UserIcon size={14} />} missing={false} error={badName ? "Enter the customer's name" : ""}>
+            <input className="input" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
+          </Detail>
+          <Detail label="Email" icon={<MailIcon size={14} />} missing={!d.email} error={badEmail ? "Check the email" : ""}>
+            <input className="input" type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value.trim() })} placeholder="name@gmail.com" />
+          </Detail>
+          <Detail label="Pincode" icon={<MapPinIcon size={14} />} missing={!d.pincode} error={badPin ? "Enter a 6-digit pincode" : ""}>
+            <input className="input" inputMode="numeric" value={d.pincode} onChange={(e) => setPincode(e.target.value)} placeholder="400069" />
+          </Detail>
+          <Detail label="State" icon={<MapPinIcon size={14} />} missing={!d.state} hint={autoState && d.state ? "Filled from pincode" : ""}>
+            <Select value={d.state} onChange={(v) => { setD({ ...d, state: v }); setAutoState(false); setStateByHand(true); }} options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} />
+          </Detail>
+          {cols.custom.map((f) => (
+            <Detail key={f.id} label={f.label} icon={<ClipboardListIcon size={14} />} missing={!(extra[f.id] ?? "").trim()}>
+              <CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} />
+            </Detail>
+          ))}
+        </div>
+      ) : (<>
       {/* 1 · Status */}
       <div>
         <Step n={1} title="What happened on the call?" optional={changed.length > 0 && !s} />
@@ -185,6 +194,13 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
           )}
         </div>
       )}
+
+      {stillMissing > 0 && (
+        <button type="button" className="ud-nudge" onClick={() => setTab("details")}>
+          <AlertCircleIcon size={15} /> {stillMissing} customer detail{stillMissing > 1 ? "s are" : " is"} missing. Ask on the call and fill them in <b>Customer details →</b>
+        </button>
+      )}
+      </>)}
 
     </Modal>
   );

@@ -22,8 +22,16 @@ export const BUILTIN_COLUMNS = [
   { id: "state", label: "State" },
   { id: "followup", label: "Next follow-up" },
   { id: "remarks", label: "Last remark" },
+  { id: "recording", label: "Recording" },
   { id: "assigned", label: "Assigned to" },
 ] as const;
+
+/** A field the client made themselves (from Import, Add lead or the Columns menu), e.g. "Budget". */
+export type CustomFieldType = "text" | "number" | "date" | "choice";
+export interface CustomField { id: string; label: string; type: CustomFieldType; options?: string[] }
+export const CUSTOM_TYPES: { value: CustomFieldType; label: string }[] = [
+  { value: "text", label: "Text" }, { value: "number", label: "Number" }, { value: "date", label: "Date" }, { value: "choice", label: "Pick one" },
+];
 
 export const INDIAN_STATES = [
   "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana",
@@ -32,18 +40,35 @@ export const INDIAN_STATES = [
 ];
 
 export type Location = { pincode: string; state: string };
-interface Store { hidden: string[]; values: Record<string, Location> }
+interface Store {
+  hidden: string[];
+  values: Record<string, Location>;
+  /** the client's own fields */
+  custom: CustomField[];
+  /** values of the client's own fields: lead id → field id → value */
+  extra: Record<string, Record<string, string>>;
+}
 
 /** extra columns start hidden; turn them on from the Columns button */
-const DEFAULTS: Store = { hidden: ["email", "campaign", "platform", "remarks"], values: {} };
-const KEY = "lp_lead_cols_v3";
+const DEFAULTS: Store = {
+  hidden: ["email", "platform", "remarks", "pincode"],
+  values: {},
+  custom: [{ id: "cf-budget", label: "Budget", type: "text" }],
+  extra: { "ravi-kulkarni": { "cf-budget": "₹85 lakh" }, "deepak-singh": { "cf-budget": "₹1.1 Cr" }, "nikhil-bose": { "cf-budget": "₹70 lakh" } },
+};
+const KEY = "lp_lead_cols_v4";
 const listeners = new Set<() => void>();
 let cache: Store | null = null;
 
 function read(): Store {
   if (cache) return cache;
   if (typeof window === "undefined") return DEFAULTS;
-  try { cache = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { cache = DEFAULTS; }
+  try {
+    const saved = localStorage.getItem(KEY);
+    // keep Pincode / State typed in before this version
+    const old = saved ? {} : { values: JSON.parse(localStorage.getItem("lp_lead_cols_v3") ?? "{}").values ?? {} };
+    cache = { ...DEFAULTS, ...old, ...JSON.parse(saved ?? "{}") };
+  } catch { cache = DEFAULTS; }
   return cache!;
 }
 export function saveLeadCols(patch: Partial<Store>) {
@@ -51,6 +76,28 @@ export function saveLeadCols(patch: Partial<Store>) {
   localStorage.setItem(KEY, JSON.stringify(cache));
   listeners.forEach((l) => l());
 }
+/** Make a new field (or return the one with the same name). */
+export function addCustomField(label: string, type: CustomFieldType = "text", options?: string[]): CustomField {
+  const st = read();
+  const name = label.trim();
+  const same = st.custom.find((f) => f.label.toLowerCase() === name.toLowerCase());
+  if (same) return same;
+  const f: CustomField = { id: `cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label: name, type, options: type === "choice" ? options ?? [] : undefined };
+  saveLeadCols({ custom: [...st.custom, f] });
+  return f;
+}
+export function removeCustomField(id: string) {
+  const st = read();
+  saveLeadCols({ custom: st.custom.filter((f) => f.id !== id), hidden: st.hidden.filter((h) => h !== id) });
+}
+/** Save the client's own field values for one lead. */
+export function saveExtra(leadId: string, vals: Record<string, string>) {
+  const st = read();
+  saveLeadCols({ extra: { ...st.extra, [leadId]: { ...st.extra[leadId], ...vals } } });
+}
+/** "full_name" → "Full name" */
+export const prettyLabel = (col: string) => { const t = col.replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+
 export function useLeadCols(): Store {
   return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, read, () => DEFAULTS);
 }

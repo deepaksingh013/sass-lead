@@ -1,21 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  CopyIcon,
-  EyeIcon,
-  Columns3Icon,
-  SlidersHorizontalIcon,
-  AlarmClockIcon, ArrowLeftRightIcon, CalendarClockIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleDotIcon,
-  DownloadIcon, EllipsisIcon, FilterXIcon, InboxIcon, LayersIcon, MailIcon, MessageCircleIcon, PhoneIcon, PlayIcon, PlusIcon, SearchIcon,
-  ThumbsUpIcon, UploadIcon, UserPlusIcon, UserXIcon, UsersIcon, XIcon, type LucideProps,
+  AlarmClockIcon, ArrowDownIcon, ArrowLeftRightIcon, ArrowUpIcon, CalendarClockIcon, CheckIcon, ChevronDownIcon, CircleDotIcon, Columns3Icon, CopyIcon,
+  DownloadIcon, EyeIcon, FilterXIcon, InboxIcon, LockIcon, MailIcon, MessageCircleIcon, PlayIcon, PlusIcon, RowsIcon, SlidersHorizontalIcon,
+  UploadIcon, UserPlusIcon, UsersIcon, XIcon,
 } from "lucide-react";
 import { Page, useUser } from "@/components/shell";
-import { StatusBadge, StatusDot } from "@/components/ui";
 import { Floating, Menu, useSelection, useToast } from "@/components/interactive";
 import { useTeam } from "@/lib/team";
 import { BUILTIN_COLUMNS, locationOf, saveLeadCols, useLeadCols } from "@/lib/lead-fields";
+import { saveStatusConfig, tabStatuses, useStatusConfig, isFixedStatus } from "@/lib/status-config";
+import { StatusPill } from "@/components/status-fields";
+import { addImportedLeads, useImportedLeads } from "@/lib/imported-leads";
 import { AssignOnePopover, TranscriptDrawer, TransferToCampaignModal, UpdateLeadModal } from "@/components/lead-modals";
 import { ComposeEmail } from "@/components/email-compose";
 import { AddLeadModal } from "@/components/add-lead-modal";
@@ -35,16 +33,6 @@ const PRESELECT: Record<string, string[]> = {
 };
 
 
-type View = "all" | "today" | "new" | "overdue" | "hot" | "unassigned";
-const VIEWS: { id: View; label: string; icon: ComponentType<LucideProps>; color: string; total: number; match: (l: Lead) => boolean; adminOnly?: boolean }[] = [
-  { id: "all", label: "All leads", icon: LayersIcon, color: "#4f46e5", total: ALL_LEAD_COUNTS.all, match: () => true },
-  { id: "today", label: "Follow-ups today", icon: CalendarClockIcon, color: "#2563eb", total: 64, match: (l) => !!NEXT[l.id]?.today },
-  { id: "new", label: "New · not called", icon: CircleDotIcon, color: "#0d9488", total: ALL_LEAD_COUNTS.new, match: (l) => l.status === "new" },
-  { id: "overdue", label: "Overdue", icon: AlarmClockIcon, color: "#dc2626", total: 38, match: (l) => !!NEXT[l.id]?.overdue },
-  { id: "hot", label: "Interested", icon: ThumbsUpIcon, color: "#16a34a", total: ALL_LEAD_COUNTS.interested, match: (l) => l.status === "interested" },
-  { id: "unassigned", label: "Unassigned", icon: UserXIcon, color: "#a16207", total: 124, match: (l) => !l.owner, adminOnly: true },
-];
-
 const ADDED = ["Any time", "Today", "Yesterday", "This week", "Custom range"] as const;
 
 /** Extra filters shown in the filter bar. */
@@ -57,7 +45,7 @@ type Adv = {
 };
 const NO_ADV: Adv = { name: "", mobile: "", addedFrom: "", addedTo: "", follow: "any", role: "any", platform: "any", recording: "any", email: "any", activity: "any", calls: "any", sort: "newest" };
 const ACTIVITY_LABEL: Record<Adv["activity"], string> = { any: "Any time", today: "Today", recent: "Last 3 days", idle3: "No activity 3+ days", idle7: "No activity 7+ days" };
-const SORT_LABEL: Record<Adv["sort"], string> = { newest: "Newest added", oldest: "Oldest added", follow: "Follow-up soonest", name: "Name A–Z" };
+const SORT_LABEL: Record<Adv["sort"], string> = { newest: "Newest", oldest: "Oldest", follow: "Follow-up first", name: "Name A–Z" };
 /** days since last activity, from strings like "Today, 04:12 pm", "Yesterday, …", "17 Dec, …" (demo "today" = 20 Dec) */
 const idleDays = (activity: string) => /^(Today|Just now)/.test(activity) ? 0 : activity.startsWith("Yesterday") ? 1 : (m => (m ? 20 - Number(m[1]) : 30))(/^(\d+) Dec/.exec(activity));
 /** sortable time for "20 Dec, 10:42 AM" */
@@ -70,7 +58,7 @@ const FOLLOW_LABEL: Record<Adv["follow"], string> = { any: "Any", overdue: "Over
 const addedKey = (id: string) => { const m = /^(\d+) Dec/.exec(addedOf(id).at); return m ? `2026-12-${m[1].padStart(2, "0")}` : "2026-12-20"; };
 const fmtDay = (k: string) => new Date(k + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
-export default function AllLeads({ open }: { open?: string }) {
+export default function AllLeads({ open, status: startStatus }: { open?: string; status?: string }) {
   const user = useUser();
   const isAgent = user?.role === "agent";
   const toast = useToast();
@@ -79,11 +67,25 @@ export default function AllLeads({ open }: { open?: string }) {
       ? ALL_LEADS.map((l) => (["ravi-kulkarni", "deepak-singh", "pooja-shah", "irfan-ali", "nikhil-bose", "lata-menon"].includes(l.id) ? { ...l, campaign: "→ Skyline Heights – Instagram" } : l))
       : [...ALL_LEADS, ...SAMPLE_LEADS],
   );
+  // leads from Import / Add lead (saved on this device in the demo) go on top
+  const imported = useImportedLeads();
+  const importedIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    setRows((rs) => {
+      const keep = rs.filter((r) => !importedIds.current.has(r.id) || imported.some((l) => l.id === r.id));
+      const add = imported.filter((l) => !keep.some((r) => r.id === l.id));
+      importedIds.current = new Set(imported.map((l) => l.id));
+      return [...add, ...keep];
+    });
+  }, [imported]);
   const [highlight, setHighlight] = useState<string[]>(open === "result" ? ["ravi-kulkarni", "deepak-singh", "pooja-shah", "irfan-ali", "nikhil-bose", "lata-menon"] : []);
 
   // filters
-  const [view, setView] = useState<View>("all");
-  const [statuses, setStatuses] = useState<string[]>([]);
+  const [statuses, setStatuses] = useState<string[]>(startStatus ? [startStatus] : []);
+  const cfg = useStatusConfig();
+  const tabs = tabStatuses(cfg);
+  const [tabsOpen, setTabsOpen] = useState(false);
+  const tabsBtn = useRef<HTMLButtonElement>(null);
   const [adv, setAdv] = useState<Adv>(NO_ADV);
   const { roles, members } = useTeam();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -115,10 +117,8 @@ export default function AllLeads({ open }: { open?: string }) {
 
   const mine = useMemo(() => rows.filter((r) => !isAgent || r.owner === user?.name), [rows, isAgent, user?.name]);
   const owners = useMemo(() => [...new Set(rows.map((r) => r.owner).filter(Boolean))] as string[], [rows]);
-  const viewDef = VIEWS.find((v) => v.id === view)!;
 
   const visible = useMemo(() => sortRows(mine.filter((r) =>
-    viewDef.match(r) &&
     (!statuses.length || statuses.includes(r.status)) &&
     (!adv.name || r.name.toLowerCase().includes(adv.name.toLowerCase().trim())) &&
     (!adv.mobile || r.mobile.replace(/\D/g, "").includes(adv.mobile.replace(/\D/g, "").slice(-4))) &&
@@ -133,7 +133,7 @@ export default function AllLeads({ open }: { open?: string }) {
     (campaign === "All" || r.campaign.includes(campaign)) &&
     (owner === "Anyone" || (owner === "Unassigned" ? !r.owner : r.owner === owner)) &&
     (added === "Any time" || added === "Custom range" || (added === "Today" ? addedOf(r.id).day === "today" : added === "Yesterday" ? addedOf(r.id).day === "yesterday" : addedOf(r.id).day !== "older")) &&
-    (r.name + r.mobile + (LEAD_EMAILS[r.id] ?? "")).toLowerCase().replace(/\s/g, "").includes(q.toLowerCase().replace(/\s/g, ""))), adv.sort), [mine, viewDef, statuses, adv, members, campaign, owner, added, q]);
+    (r.name + r.mobile + (LEAD_EMAILS[r.id] ?? "")).toLowerCase().replace(/\s/g, "").includes(q.toLowerCase().replace(/\s/g, ""))), adv.sort), [mine, statuses, adv, members, campaign, owner, added, q]);
 
   const pageRows = visible.slice(page * pageSize, page * pageSize + pageSize);
   const roleName = (id: string) => (id === "unassigned" ? "Unassigned" : roles.find((x) => x.id === id)?.name ?? id);
@@ -158,7 +158,7 @@ export default function AllLeads({ open }: { open?: string }) {
     ...(adv.sort !== "newest" ? [{ key: "sort", label: `Sorted: ${SORT_LABEL[adv.sort]}`, clear: () => setA({ sort: "newest" }) }] : []),
   ];
   const filtersOn = chips.length > 0;
-  const moreCount = [adv.activity !== "any", adv.calls !== "any", adv.platform !== "any", adv.recording !== "any", adv.email !== "any"].filter(Boolean).length;
+  const moreCount = [adv.role !== "any", adv.activity !== "any", adv.calls !== "any", adv.platform !== "any", adv.recording !== "any", adv.email !== "any"].filter(Boolean).length;
   const clearFilters = () => { setStatuses([]); setAdv(NO_ADV); setCampaign("All"); setOwner("Anyone"); setAdded("Any time"); setQ(""); setPage(0); };
   const toggleStatus = (id: string) => { setStatuses(statuses.includes(id) ? statuses.filter((x) => x !== id) : [...statuses, id]); setPage(0); };
   // the table fills exactly the space left on screen, so only the rows scroll (never the page)
@@ -174,6 +174,16 @@ export default function AllLeads({ open }: { open?: string }) {
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [added, filtersOn, sel.size, visible.length > 0, moreOpen]);
+  // count per tab (demo totals for the built-in statuses, real count for the client's own)
+  const tabCount = (id: string) => (isAgent ? mine.filter((r) => r.status === id).length : ALL_LEAD_COUNTS[id] ?? rows.filter((r) => r.status === id).length);
+  const tabLabel = statuses.length === 1 ? cfg.statuses.find((x) => x.id === statuses[0])?.name ?? "Leads" : "All leads";
+  // move a tab up or down (New stays first, right after All)
+  const moveTab = (id: string, dir: -1 | 1) => {
+    const list = [...cfg.statuses]; const i = list.findIndex((x) => x.id === id); const j = i + dir;
+    if (j < 1 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    saveStatusConfig({ statuses: list });
+  };
   const count = selectAll ? 4402 : open === "assign-many" && sel.size === 9 ? 25 : open === "transfer" && sel.size === 7 ? 8 : sel.size;
 
   const flash = (ids: string[]) => { setHighlight(ids); setTimeout(() => setHighlight([]), 4000); };
@@ -194,13 +204,12 @@ export default function AllLeads({ open }: { open?: string }) {
       <button className="btn primary sm" onClick={() => setAdding(true)}><UserPlusIcon size={14} /> Add lead</button>
     </>}>
 
-      {/* ── 2. Filters ── */}
-      <div className="card" style={{ padding: 14 }}>
+      {/* ── Filters, sort and columns: everything sits up here, the tabs row below only has tabs ── */}
+      <div className="card lv-toolbar">
         <div className="lv-filters">
           <SearchBox value={q} onChange={setF(setQ)} placeholder="Name, phone or email" />
           <Pick label="Campaign" value={campaign} onChange={setF(setCampaign)} options={["All", ...CAMPAIGNS.map((c) => c.name)]} />
           {!isAgent && <Pick label="Assigned" value={owner} onChange={setF(setOwner)} options={["Anyone", "Unassigned", ...owners]} />}
-          {!isAgent && <Select label="Role" value={adv.role} onChange={(v) => setA({ role: v })} options={[{ value: "any", label: "Any" }, { value: "unassigned", label: "Unassigned" }, ...roles.filter((x) => !x.locked).map((x) => ({ value: x.id, label: x.name, dot: x.color }))]} />}
           <Select label="Added" value={added} onChange={(v) => { setAdded(v as (typeof ADDED)[number]); if (v !== "Custom range") setA({ addedFrom: "", addedTo: "" }); setPage(0); }} options={[...ADDED]} />
           {added === "Custom range" && (
             <span className="lv-range">
@@ -211,12 +220,18 @@ export default function AllLeads({ open }: { open?: string }) {
           )}
           <Select label="Follow-up" value={adv.follow} onChange={(v) => setA({ follow: v as Adv["follow"] })} options={(Object.keys(FOLLOW_LABEL) as Adv["follow"][]).map((k) => ({ value: k, label: FOLLOW_LABEL[k] }))} />
           <button className={`lv-morefilters ${moreOpen ? "open" : ""} ${moreCount ? "on" : ""}`} onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen}>
-            <SlidersHorizontalIcon size={14} /> More filters{moreCount > 0 && <span className="lv-more-n">{moreCount}</span>}<ChevronDownIcon size={14} className="lv-mf-chev" />
+            <SlidersHorizontalIcon size={14} /> More{moreCount > 0 && <span className="lv-more-n">{moreCount}</span>}<ChevronDownIcon size={14} className="lv-mf-chev" />
           </button>
           {filtersOn && <button className="lv-clear" title="Clear all filters" aria-label="Clear all filters" onClick={clearFilters}><FilterXIcon size={15} /></button>}
+          <span className="lv-tools">
+            <span className="lv-sortwrap"><Select label="Sort" value={adv.sort} onChange={(v) => setA({ sort: v as Adv["sort"] })} options={(Object.keys(SORT_LABEL) as Adv["sort"][]).map((k) => ({ value: k, label: SORT_LABEL[k] }))} /></span>
+            {!isAgent && <button ref={tabsBtn} className="lv-cols" onClick={() => setTabsOpen(!tabsOpen)} aria-expanded={tabsOpen} title="Choose and order the status tabs"><RowsIcon size={15} /><span className="lv-btxt">Tabs</span></button>}
+            <button ref={colsBtn} className="lv-cols" onClick={() => setColsOpen(!colsOpen)} aria-expanded={colsOpen} title="Show or hide columns"><Columns3Icon size={15} /><span className="lv-btxt">Columns</span></button>
+          </span>
         </div>
         {moreOpen && (
           <div className="lv-filters lv-filters-more">
+            {!isAgent && <Select label="Role" value={adv.role} onChange={(v) => setA({ role: v })} options={[{ value: "any", label: "Any" }, { value: "unassigned", label: "Unassigned" }, ...roles.filter((x) => !x.locked).map((x) => ({ value: x.id, label: x.name, dot: x.color }))]} />}
             <Select label="Activity" value={adv.activity} onChange={(v) => setA({ activity: v as Adv["activity"] })} options={(Object.keys(ACTIVITY_LABEL) as Adv["activity"][]).map((k) => ({ value: k, label: k === "any" ? "Any" : ACTIVITY_LABEL[k] }))} />
             <Select label="Calls" value={adv.calls} onChange={(v) => setA({ calls: v as Adv["calls"] })} options={[{ value: "any", label: "Any" }, { value: "0", label: "Never called" }, { value: "1-2", label: "1–2 calls" }, { value: "3+", label: "3 or more" }]} />
             <Select label="Platform" value={adv.platform} onChange={(v) => setA({ platform: v as Adv["platform"] })} options={[{ value: "any", label: "Any" }, "Facebook", "Instagram", "Other"]} />
@@ -224,6 +239,45 @@ export default function AllLeads({ open }: { open?: string }) {
             <Select label="Email" value={adv.email} onChange={(v) => setA({ email: v as Adv["email"] })} options={[{ value: "any", label: "Any" }, { value: "yes", label: "Has email" }, { value: "no", label: "No email" }]} />
           </div>
         )}
+        <Floating anchor={colsBtn} open={colsOpen} onClose={() => setColsOpen(false)} estHeight={460}>
+          <div className="popover" style={{ right: 0, top: "100%", width: 260, maxHeight: 440, overflowY: "auto" }}>
+            <b className="small">Show columns</b>
+            <div className="xs muted" style={{ marginBottom: 6 }}>Lead name and actions always show</div>
+            {BUILTIN_COLUMNS.filter((c) => !(isAgent && c.id === "assigned")).map((c) => (
+              <label key={c.id} className="lv-colopt"><input type="checkbox" className="cb" checked={show(c.id)} onChange={() => saveLeadCols({ hidden: show(c.id) ? [...lf.hidden, c.id] : lf.hidden.filter((x) => x !== c.id) })} /> {c.label}</label>
+            ))}
+            {lf.custom.length > 0 && <div className="xs muted b" style={{ margin: "8px 0 2px" }}>Your own fields</div>}
+            {lf.custom.map((c) => (
+              <label key={c.id} className="lv-colopt"><input type="checkbox" className="cb" checked={show(c.id)} onChange={() => saveLeadCols({ hidden: show(c.id) ? [...lf.hidden, c.id] : lf.hidden.filter((x) => x !== c.id) })} /> {c.label}</label>
+            ))}
+            <div className="xs muted" style={{ marginTop: 8 }}>Make your own field from <b>Add lead</b> or <b>Import</b>.</div>
+          </div>
+        </Floating>
+        <Floating anchor={tabsBtn} open={tabsOpen} onClose={() => setTabsOpen(false)} estHeight={460}>
+          <div className="popover" style={{ right: 0, top: "100%", width: 290 }}>
+            <b className="small">Status tabs</b>
+            <div className="xs muted" style={{ marginBottom: 8 }}>Tick the tabs to show and use the arrows to change the order. <b>All</b> and <b>New</b> are fixed.</div>
+            <div className="lv-taborder">
+              <div className="lv-to-row fixed"><LockIcon size={13} /> <span style={{ flex: 1 }}>All</span><span className="xs muted">fixed</span></div>
+              {cfg.statuses.filter((x) => x.active).map((x, i, arr) => {
+                const fixed = isFixedStatus(x.id);
+                return (
+                  <div key={x.id} className={`lv-to-row ${fixed ? "fixed" : ""}`}>
+                    {fixed ? <LockIcon size={13} /> : <input type="checkbox" className="cb" checked={!!x.tab} aria-label={`Show ${x.name} tab`} onChange={() => saveStatusConfig({ statuses: cfg.statuses.map((y) => (y.id === x.id ? { ...y, tab: !y.tab } : y)) })} />}
+                    <span className="lv-tab-dot" style={{ ["--c" as string]: x.color }} />
+                    <span style={{ flex: 1, opacity: fixed || x.tab ? 1 : 0.5 }}>{x.name}</span>
+                    {fixed ? <span className="xs muted">fixed</span> : (
+                      <span className="row nowrap" style={{ gap: 2 }}>
+                        <button className="lv-to-btn" aria-label="Move up" disabled={i <= 1} onClick={() => moveTab(x.id, -1)}><ArrowUpIcon size={13} /></button>
+                        <button className="lv-to-btn" aria-label="Move down" disabled={i === arr.length - 1} onClick={() => moveTab(x.id, 1)}><ArrowDownIcon size={13} /></button>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </Floating>
       </div>
 
       {/* ── bulk bar ── */}
@@ -243,9 +297,8 @@ export default function AllLeads({ open }: { open?: string }) {
 
       {/* ── 3. Table ── */}
       <div className="card flush" style={{ overflow: "visible" }}>
-        <div className="row nowrap" style={{ borderBottom: "1px solid var(--line)", gap: 0 }}>
-        <div className="lv-tabs" role="tablist" aria-label="Status" style={{ borderBottom: 0, flex: 1, minWidth: 0 }}>
-          {[{ id: "all", name: "All", color: "var(--primary)", n: ALL_LEAD_COUNTS.all }, ...STATUSES.filter((x) => x.column).map((x) => ({ id: x.id, name: x.name, color: x.color, n: ALL_LEAD_COUNTS[x.id] }))].map((t) => {
+        <div className="lv-tabs" role="tablist" aria-label="Status">
+          {[{ id: "all", name: "All", color: "var(--primary)", n: isAgent ? mine.length : ALL_LEAD_COUNTS.all }, ...tabs.map((x) => ({ id: x.id, name: x.name, color: x.color, n: tabCount(x.id) }))].map((t) => {
             const on = t.id === "all" ? !statuses.length : statuses.length === 1 && statuses[0] === t.id;
             return (
               <button key={t.id} role="tab" aria-selected={on} className={`lv-tab ${on ? "on" : ""}`} style={{ ["--c" as string]: t.color }}
@@ -255,24 +308,12 @@ export default function AllLeads({ open }: { open?: string }) {
             );
           })}
         </div>
-        <span className="lv-sortwrap"><Select label="Sort" value={adv.sort} onChange={(v) => setA({ sort: v as Adv["sort"] })} options={(Object.keys(SORT_LABEL) as Adv["sort"][]).map((k) => ({ value: k, label: SORT_LABEL[k] }))} /></span>
-        <button ref={colsBtn} className="lv-cols" onClick={() => setColsOpen(!colsOpen)} aria-expanded={colsOpen}><Columns3Icon size={15} /> Columns</button>
-        <Floating anchor={colsBtn} open={colsOpen} onClose={() => setColsOpen(false)} estHeight={420}>
-          <div className="popover" style={{ right: 0, top: "100%", width: 260 }}>
-            <b className="small">Show columns</b>
-            <div className="xs muted" style={{ marginBottom: 6 }}>Lead name and actions always show</div>
-            {BUILTIN_COLUMNS.filter((c) => !(isAgent && c.id === "assigned")).map((c) => (
-              <label key={c.id} className="lv-colopt"><input type="checkbox" className="cb" checked={show(c.id)} onChange={() => saveLeadCols({ hidden: show(c.id) ? [...lf.hidden, c.id] : lf.hidden.filter((x) => x !== c.id) })} /> {c.label}</label>
-            ))}
-          </div>
-        </Floating>
-        </div>
 
         {visible.length === 0 ? (
           <div className="col" style={{ alignItems: "center", padding: "48px 20px", gap: 10 }}>
             <InboxIcon size={34} color="#cbd5e1" />
             <b>No leads here</b>
-            <div className="small muted">{filtersOn ? "Try removing a filter." : view === "overdue" ? "Nothing overdue. Great job!" : "Nothing in this view right now."}</div>
+            <div className="small muted">{filtersOn ? "Try removing a filter." : "Nothing in this tab right now."}</div>
             {filtersOn && <button className="btn sm" onClick={clearFilters}><FilterXIcon size={14} /> Clear filters</button>}
           </div>
         ) : (
@@ -283,7 +324,8 @@ export default function AllLeads({ open }: { open?: string }) {
                 {!isAgent && <th className="lv-sl0" style={{ width: 36 }}><input type="checkbox" className="cb" aria-label="Select all on this page" checked={pageRows.every((r) => sel.has(r.id))} onChange={(e) => sel.setAll(pageRows.map((r) => r.id), e.target.checked)} /></th>}
                 <th className="lv-sl1">Lead</th>
                 {show("mobile") && <th>Mobile</th>}{show("email") && <th>Email</th>}{show("status") && <th>Status</th>}{show("campaign") && <th>Campaign</th>}{show("platform") && <th>Platform</th>}
-                {show("added") && <th>Added on</th>}{show("pincode") && <th>Pincode</th>}{show("state") && <th>State</th>}{show("followup") && <th>Next follow-up</th>}{show("remarks") && <th>Last remark</th>}
+                {show("added") && <th>Added on</th>}{show("pincode") && <th>Pincode</th>}{show("state") && <th>State</th>}{show("followup") && <th>Next follow-up</th>}{show("remarks") && <th>Last remark</th>}{show("recording") && <th>Recording</th>}
+                {lf.custom.filter((c) => show(c.id)).map((c) => <th key={c.id}>{c.label}</th>)}
                 {!isAgent && show("assigned") && <th>Assigned to</th>}<th className="lv-sr" style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
@@ -296,12 +338,11 @@ export default function AllLeads({ open }: { open?: string }) {
                     {!isAgent && <td className="lv-sl0"><input type="checkbox" className="cb" aria-label={`Select ${r.name}`} checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} /></td>}
                     <td className="lv-sl1">
                       <button type="button" className="b lv-name lv-namebtn" onClick={() => peek(r)} title="View lead"><Truncate text={r.name} max={190} /></button>
-                      <div className="sub"><Truncate text={r.campaign} max={190} style={{ color: r.campaign.startsWith("→") ? "var(--green)" : undefined }} /></div>
                     </td>
                     {show("mobile") && <td className="lv-mobile">+91 {r.mobile}</td>}
                     {show("email") && <td className="small">{email ? <Truncate text={email} max={180} /> : <span className="faint">—</span>}</td>}
-                    {show("status") && <td><StatusBadge id={r.status} /></td>}
-                    {show("campaign") && <td className="small"><Truncate text={r.campaign} max={170} /></td>}
+                    {show("status") && <td><StatusPill id={r.status} /></td>}
+                    {show("campaign") && <td className="small"><Truncate text={r.campaign} max={170} style={{ color: r.campaign.startsWith("→") ? "var(--green)" : undefined }} /></td>}
                     {show("platform") && <td className="small">{platformOf(r)}</td>}
                     {show("added") && <td className="lv-date">{addedOf(r.id).at}</td>}
                     {show("pincode") && <td className="lv-mobile">{locationOf(lf, r.id).pincode || <span className="faint">—</span>}</td>}
@@ -314,6 +355,12 @@ export default function AllLeads({ open }: { open?: string }) {
                       ) : <span className="faint small">—</span>}
                     </td>}
                     {show("remarks") && <td className="small"><Truncate text={remarkOf(r)} max={220} /></td>}
+                    {show("recording") && <td>
+                      {r.recordings > 0
+                        ? <button className="lv-rec" title="Play recording and see transcript" onClick={() => { setActive(r); setModal("transcript"); }}><PlayIcon size={12} /> {r.recordings} {r.recordings > 1 ? "calls" : "call"}</button>
+                        : <span className="faint small">No recording</span>}
+                    </td>}
+                    {lf.custom.filter((c) => show(c.id)).map((c) => <td key={c.id} className="small">{lf.extra[r.id]?.[c.id] ? <Truncate text={lf.extra[r.id][c.id]} max={180} /> : <span className="faint">—</span>}</td>)}
                     {!isAgent && show("assigned") && (
                       <td style={{ position: "relative" }} ref={assignOne === r.id ? assignCell : undefined}>
                         {r.owner ? (
@@ -355,7 +402,7 @@ export default function AllLeads({ open }: { open?: string }) {
 
         {visible.length > 0 && (
           <Pagination sticky={false} page={page} pageSize={pageSize} total={visible.length} onPage={(n) => { setPage(n); scrollBox.current?.scrollTo({ top: 0 }); }} onPageSize={(n) => { setPageSize(n); scrollBox.current?.scrollTo({ top: 0 }); }}
-            label={<>{viewDef.label}{filtersOn ? " (filtered)" : ""}</>} />
+            label={<>{tabLabel}{filtersOn ? " (filtered)" : ""}</>} />
         )}
       </div>
 
@@ -404,9 +451,8 @@ export default function AllLeads({ open }: { open?: string }) {
       <ComposeEmail open={!!emailLead} onClose={() => setEmailLead(null)} leadId={emailLead}
         onSent={(e) => { setEmailLead(null); toast({ title: `Email sent to ${ALL_LEADS.find((l) => l.id === e.leadId)?.name}`, sub: `From ${e.from.address} · saved on the lead's timeline` }); }} />
       <AddLeadModal open={adding} onClose={() => setAdding(false)} onAdd={(lead, email, place) => {
-        if (email) LEAD_EMAILS[lead.id] = email;
         saveLeadCols({ values: { ...lf.values, [lead.id]: place } });
-        setRows((rs) => [lead, ...rs]); setView("all"); clearFilters(); flash([lead.id]); setAdding(false);
+        addImportedLeads([lead], email ? { [lead.id]: email } : {}); clearFilters(); flash([lead.id]); setAdding(false);
         toast({ title: `${lead.name} added`, sub: lead.owner ? `Assigned to ${lead.owner}` : "Unassigned · assign from the table" });
       }} />
     </Page>

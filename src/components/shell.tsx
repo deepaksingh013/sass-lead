@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { DemoUser } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/auth";
-import { Bell, Building2, Check, ChevronDown, LayoutGrid, LogOut, Mail, Search } from "lucide-react";
+import { Bell, Building2, Check, ChevronDown, ChevronRight, LayoutGrid, LogOut, Mail, Search } from "lucide-react";
 import { CLIENT_NAV, SUPER_NAV, visible } from "@/lib/nav";
 import { CommandSearch } from "./command-search";
 import { LeadViewProvider } from "./lead-view";
@@ -31,6 +31,8 @@ function isActive(path: string, href: string, all: string[]) {
   return !all.some((h) => h !== href && h.length > href.length && (path === h || path.startsWith(h + "/")));
 }
 
+const NAV_KEY = "lp_nav_folded_v1";
+
 function Sidebar({ user }: { user: DemoUser }) {
   const path = usePathname();
   const isSuper = user.role === "super";
@@ -38,26 +40,42 @@ function Sidebar({ user }: { user: DemoUser }) {
     .map((s) => ({ ...s, items: isSuper ? s.items : s.items.filter((i) => visible(i, user.role)) }))
     .filter((s) => s.items.length);
   const allHrefs = sections.flatMap((s) => s.items.map((i) => i.href));
+  // folded sections are remembered; the section of the open page always unfolds
+  const [folded, setFolded] = useState<string[]>(() => sections.filter((s) => s.defaultOpen === false).map((s) => s.title));
+  useEffect(() => { try { const v = localStorage.getItem(NAV_KEY); if (v) setFolded(JSON.parse(v)); } catch { /* ignore */ } }, []);
+  const toggle = (t: string) => { const next = folded.includes(t) ? folded.filter((x) => x !== t) : [...folded, t]; setFolded(next); localStorage.setItem(NAV_KEY, JSON.stringify(next)); };
   return (
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-logo" /> LeadPilot {isSuper && <span className="tag">SUPER</span>}
       </div>
-      <nav>
-        {sections.map((s) => (
-          <div key={s.title}>
-            <div className="nav-section">{s.title}</div>
-            {s.items.map((i) => (
-              <Link key={i.href} href={i.href} className={`nav-item ${isActive(path, i.href, allHrefs) ? "active" : ""}`}>
-                <span className="ico"><i.icon size={16} strokeWidth={1.9} /></span>
-                {i.label}
-                {i.count != null && <span className="count">{i.count}</span>}
-              </Link>
-            ))}
-          </div>
-        ))}
+      <nav className="nav">
+        {sections.map((s, si) => {
+          const hasActive = s.items.some((i) => isActive(path, i.href, allHrefs));
+          const open = !s.collapsible || hasActive || !folded.includes(s.title);
+          const hidden = s.items.reduce((a, i) => a + (i.tone === "red" || i.tone === "amber" ? i.count ?? 0 : 0), 0);
+          return (
+            <div key={s.title} className={`nav-group ${si === 0 ? "first" : ""}`}>
+              {s.collapsible ? (
+                <button className="nav-section nav-toggle" onClick={() => !hasActive && toggle(s.title)} aria-expanded={open}>
+                  <span>{s.title}</span>
+                  {!open && hidden > 0 && <span className="nav-hidden">{hidden}</span>}
+                  {!open && <span className="nav-n">{s.items.length}</span>}
+                  <ChevronRight size={13} className="nav-chev" style={{ transform: open ? "rotate(90deg)" : undefined }} />
+                </button>
+              ) : <div className="nav-section">{s.title}</div>}
+              {open && s.items.map((i) => (
+                <Link key={i.href} href={i.href} className={`nav-item ${isActive(path, i.href, allHrefs) ? "active" : ""}`}>
+                  <span className="ico"><i.icon size={16} strokeWidth={1.9} /></span>
+                  <span className="nav-label">{i.label}</span>
+                  {i.count != null && i.count > 0 && <span className={`count ${i.tone ?? "red"}`}>{i.count}</span>}
+                </Link>
+              ))}
+            </div>
+          );
+        })}
       </nav>
-      <div className="side-foot mt16">
+      <div className="side-foot">
         {isSuper ? (<><b>Platform owner</b><span className="muted">128 clients · 3,412 users</span></>) : (<><b>Acme Realty Pvt Ltd</b><span className="muted">Growth plan · 42/50 users</span></>)}
       </div>
     </aside>

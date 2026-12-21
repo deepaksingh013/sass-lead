@@ -23,8 +23,14 @@ export interface StatusDef {
   hint: string;
   type: Status["type"];
   active: boolean;
+  /** shown as a tab on All Leads (order = order of the list) */
+  tab?: boolean;
   fields: StatusField[];
 }
+
+/** "New" can't be switched off, deleted or removed from the tabs. ("All" is always the first tab.) */
+export const FIXED_STATUS = "new";
+export const isFixedStatus = (id: string) => id === FIXED_STATUS;
 
 export interface StatusConfig {
   statuses: StatusDef[];
@@ -61,7 +67,7 @@ const FIELDS: Record<string, StatusField[]> = {
 
 const DEFAULTS: StatusConfig = {
   statuses: STATUSES.map((s) => ({
-    id: s.id, name: s.name, color: s.color, type: s.type, active: s.active,
+    id: s.id, name: s.name, color: s.color, type: s.type, active: s.active, tab: s.column,
     icon: LOOK[s.id]?.[0] ?? "tag", hint: LOOK[s.id]?.[1] ?? "", fields: FIELDS[s.id] ?? [],
   })),
   quickNotes: ["Send brochure", "Call after salary", "Asked about parking", "Will visit Sunday", "Talk to family first"],
@@ -75,12 +81,23 @@ let cache: StatusConfig | null = null;
 function read(): StatusConfig {
   if (cache) return cache;
   if (typeof window === "undefined") return DEFAULTS;
-  try { cache = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { cache = DEFAULTS; }
+  try { cache = fix({ ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }); } catch { cache = DEFAULTS; }
   return cache!;
 }
 
+/** New is always on, always a tab and always first */
+function fix(c: StatusConfig): StatusConfig {
+  let list = c.statuses.map((s) => ({ ...s, tab: s.tab ?? s.active }));
+  const fixed = list.find((s) => isFixedStatus(s.id)) ?? DEFAULTS.statuses.find((s) => isFixedStatus(s.id))!;
+  list = [{ ...fixed, active: true, tab: true }, ...list.filter((s) => !isFixedStatus(s.id))];
+  return { ...c, statuses: list };
+}
+
+/** Statuses shown as tabs on All Leads, in order (New first). */
+export const tabStatuses = (c: StatusConfig) => c.statuses.filter((s) => s.active && s.tab);
+
 export function saveStatusConfig(patch: Partial<StatusConfig>) {
-  cache = { ...read(), ...patch };
+  cache = fix({ ...read(), ...patch });
   localStorage.setItem(KEY, JSON.stringify(cache));
   listeners.forEach((l) => l());
 }

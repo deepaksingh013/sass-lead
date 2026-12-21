@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Page } from "@/components/shell";
-import { Badge, Card, Note, StatusDot } from "@/components/ui";
+import { Badge, Note, StatusDot } from "@/components/ui";
 import { Chips, Modal, ToggleRow, useToast } from "@/components/interactive";
-import { CAMPAIGNS, META_ONLY_CAMPAIGNS, STATUSES, type Campaign } from "@/lib/data";
-import { CheckIcon, ChevronDownIcon, EyeIcon, InfinityIcon, PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { CAMPAIGNS, META_ONLY_CAMPAIGNS, type Campaign } from "@/lib/data";
+import { useStatusConfig } from "@/lib/status-config";
+import { CheckIcon, CircleDotIcon, EyeIcon, InfinityIcon, LayersIcon, LayoutGridIcon, ListIcon, PauseIcon, PhoneOffIcon, PlayIcon, PlusIcon, RefreshCwIcon, StarIcon, TrophyIcon, UploadIcon, UsersIcon } from "lucide-react";
 import { SearchBox } from "@/components/search";
 import { Select } from "@/components/select";
 
@@ -18,7 +19,8 @@ const PIcon = ({ p }: { p: "fb" | "ig" }) => (
 
 export function CampaignsView() {
   const toast = useToast();
-  const cols = STATUSES.filter((s) => s.column && s.active);
+  const { statuses } = useStatusConfig();
+  const cols = statuses.filter((s) => s.active);
   const [rows, setRows] = useState<Campaign[]>(CAMPAIGNS);
   const [q, setQ] = useState("");
   const [synced, setSynced] = useState("4 min ago");
@@ -71,74 +73,160 @@ export function CampaignsView() {
     setLinkRow(null);
   };
 
-  const shown = rows.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()));
+  // ---------- list: filters, sort, view ----------
+  const [show, setShow] = useState("all");
+  const [sort, setSort] = useState("leads");
+  const [branch, setBranch] = useState("any");
+  const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const [paused, setPaused] = useState<Record<string, boolean>>({});
+  const stateOf = (c: Campaign) => (paused[c.id] != null ? (paused[c.id] ? "Paused" : "Active") : c.meta ? c.meta.status : c.total ? "Active" : "Empty");
+  const won = (c: Campaign) => cols.filter((s) => s.type === "Closed – won").reduce((a, s) => a + (c.counts[s.id] ?? 0), 0) || (c.counts.interested ?? 0);
+  const conv = (c: Campaign) => (c.total ? (won(c) / c.total) * 100 : 0);
+  const reached = (c: Campaign) => (c.total ? ((c.total - (c.counts.new ?? 0) - (c.counts.notconnected ?? 0)) / c.total) * 100 : 0);
+  const today = (c: Campaign) => (stateOf(c) === "Active" ? Math.round(c.total / 140) : 0);
+  const rank = [...rows].filter((r) => r.total).sort((a, b) => conv(b) - conv(a));
+  const best = rank[0];
+
+  const shown = rows
+    .filter((r) => r.name.toLowerCase().includes(q.toLowerCase()))
+    .filter((r) => show === "all" || (show === "meta" ? !!r.meta : show === "manual" ? !r.meta : stateOf(r).toLowerCase() === show))
+    .filter((r) => branch === "any" || (branch === "Thane" ? r.id.includes("green") : branch === "Pune – Baner" ? r.id.startsWith("manual") || r.id.startsWith("old") : !r.id.includes("green")))
+    .sort((a, b) => (sort === "leads" ? b.total - a.total : sort === "conv" ? conv(b) - conv(a) : sort === "new" ? (b.counts.new ?? 0) - (a.counts.new ?? 0) : a.name.localeCompare(b.name)));
+  const count = (k: string) => rows.filter((r) => k === "all" || (k === "meta" ? !!r.meta : k === "manual" ? !r.meta : stateOf(r).toLowerCase() === k)).length;
+  const sumAll = rows.reduce((a, r) => a + r.total, 0);
+  const sumNew = rows.reduce((a, r) => a + (r.counts.new ?? 0), 0);
+  const sumWon = rows.reduce((a, r) => a + won(r), 0);
+  const sumToday = rows.reduce((a, r) => a + today(r), 0);
+  const inr = (n: number) => n.toLocaleString("en-IN");
+  const togglePause = (c: Campaign) => {
+    const next = stateOf(c) !== "Paused";
+    setPaused({ ...paused, [c.id]: next });
+    toast({ title: `“${c.name}” ${next ? "paused" : "running again"}`, sub: next ? "New leads stop coming in; old leads stay" : "New leads will come in again" });
+  };
+
+  const StackBar = ({ c, h = 8 }: { c: Campaign; h?: number }) => (
+    <div className="cp-stack" style={{ height: h }}>
+      {c.total ? cols.map((s) => (c.counts[s.id] ? <Link key={s.id} href={`/campaigns/${c.id}?status=${s.id}`} title={`${s.name}: ${inr(c.counts[s.id])}`} style={{ width: `${(c.counts[s.id] / c.total) * 100}%`, background: s.color }} /> : null)) : <span className="cp-stack-empty" />}
+    </div>
+  );
+  const Source = ({ c }: { c: Campaign }) => (
+    <span className="row nowrap xs muted" style={{ gap: 4 }}>
+      {c.meta ? <>{c.meta.on.map((p) => <PIcon key={p} p={p} />)}<span>Meta ads</span></> : <><span className="cp-manual">M</span><span>Made by you</span></>}
+    </span>
+  );
+  const StateBadge = ({ c }: { c: Campaign }) => { const st = stateOf(c); return <Badge tone={st === "Active" ? "green" : st === "Paused" ? "amber" : "gray"}>{st === "Active" ? "● Running" : st === "Empty" ? "No leads yet" : st}</Badge>; };
 
   return (
-    <Page title="Campaigns">
-      <div className="row">
-        <div className="muted">Every campaign of this company with leads in each of its call statuses.</div>
-        <span className="ml-auto" /><SearchBox value={q} onChange={setQ} placeholder="Search campaigns" width={260} />
-        <button className="btn">Branch: All <ChevronDownIcon size={14} /></button>
-        <button className="btn" style={{ background: META, color: "#fff", borderColor: META }} onClick={openFetch}><InfinityIcon size={14} /> Fetch from Meta</button>
-        <button className="btn primary" onClick={openAdd}><PlusIcon size={14} /> New campaign</button>
+    <Page title="Campaigns" actions={<>
+      <button className="btn sm" style={{ background: META, color: "#fff", borderColor: META }} onClick={openFetch}><InfinityIcon size={14} /> Fetch from Meta</button>
+      <button className="btn primary sm" onClick={openAdd}><PlusIcon size={14} /> New campaign</button>
+    </>}>
+      {/* summary */}
+      <div className="cp-sum">
+        <div className="cp-sum-t"><LayersIcon size={16} /><b>{rows.length}</b><span>Campaigns · {count("active")} on</span></div>
+        <div className="cp-sum-t"><UsersIcon size={16} /><b>{inr(sumAll)}</b><span>Total leads</span></div>
+        <div className="cp-sum-t" style={{ ["--c" as string]: "#2563eb" }}><CircleDotIcon size={16} /><b>{inr(sumToday)}</b><span>New leads today</span></div>
+        <div className="cp-sum-t" style={{ ["--c" as string]: "#dc2626" }}><PhoneOffIcon size={16} /><b>{inr(sumNew)}</b><span>Not called yet</span></div>
+        <div className="cp-sum-t" style={{ ["--c" as string]: "#16a34a" }}><TrophyIcon size={16} /><b>{sumAll ? ((sumWon / sumAll) * 100).toFixed(1) : 0}%</b><span>Interested / won</span></div>
+        {best && <Link href={`/campaigns/${best.id}`} className="cp-sum-t cp-best"><StarIcon size={16} /><b className="cp-best-n">{best.name}</b><span>Best campaign · {conv(best).toFixed(1)}% interested</span></Link>}
       </div>
-      <div className="xs muted" style={{ marginTop: -6 }}>Meta campaigns last synced {synced} · <button className="link xs" onClick={() => { setSynced("just now"); toast({ title: "Synced with Meta Ads Manager", sub: "Status & leads updated" }); }}><RefreshCwIcon size={14} /> Sync now</button></div>
 
-      <div className="card flush tbl-wrap">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Campaign</th>
-              {cols.map((s) => <th key={s.id}><span className="row nowrap" style={{ gap: 5 }}><StatusDot color={s.color} />{s.name}{s.isNew && <Badge tone="green">NEW</Badge>}</span></th>)}
-              <th>Total</th><th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((c) => (
-              <tr key={c.id}>
-                <td style={{ maxWidth: 220 }}>
-                  <b>{c.name}</b>
-                  <div className="row nowrap xs muted" style={{ gap: 4, marginTop: 3 }}>
-                    {c.meta ? (
-                      <>{c.meta.on.map((p) => <PIcon key={p} p={p} />)}<span>Meta ·</span><Badge tone={c.meta.status === "Active" ? "green" : c.meta.status === "Paused" ? "amber" : "gray"}>{c.meta.status}</Badge></>
-                    ) : <Badge tone="gray">Manual</Badge>}
-                  </div>
-                </td>
-                {cols.map((s) => (
-                  <td key={s.id}>
-                    {c.counts[s.id] ? <Link href={`/campaigns/${c.id}?status=${s.id}`} className="b" style={{ color: s.color, textDecoration: "underline" }}>{c.counts[s.id].toLocaleString("en-IN")}</Link> : <span className="faint">0</span>}
-                  </td>
-                ))}
-                <td><Badge tone="blue">{c.total.toLocaleString("en-IN")}</Badge></td>
-                <td>
-                  <div className="row nowrap">
-                    <Link href={`/campaigns/${c.id}`} className="btn primary sm"><EyeIcon size={14} /> View</Link>
-                    {!c.meta && <button className="btn sm" title="Link to a Meta campaign" onClick={() => setLinkRow(c)}><InfinityIcon size={14} /> Link</button>}
-                  </div>
-                </td>
-              </tr>
+      {/* toolbar */}
+      <div className="card lv-toolbar">
+        <div className="lv-filters">
+          <SearchBox value={q} onChange={setQ} placeholder="Search campaigns" width={220} />
+          <div className="cp-seg">
+            {[["all", "All"], ["active", "Running"], ["paused", "Paused"], ["meta", "Meta ads"], ["manual", "Made by you"]].map(([k, l]) => (
+              <button key={k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{l} <span>{count(k)}</span></button>
             ))}
-          </tbody>
-        </table>
+          </div>
+          <Select label="Branch" value={branch} onChange={setBranch} options={[{ value: "any", label: "All" }, ...["Mumbai – Andheri", "Thane", "Pune – Baner"].map((b) => ({ value: b, label: b }))]} />
+          <Select label="Sort" value={sort} onChange={setSort} options={[{ value: "leads", label: "Most leads" }, { value: "conv", label: "Best result" }, { value: "new", label: "Most not called" }, { value: "name", label: "Name A–Z" }]} />
+          <span className="lv-tools">
+            <span className="cp-view">
+              <button className={layout === "cards" ? "on" : ""} title="Cards" aria-label="Cards" onClick={() => setLayout("cards")}><LayoutGridIcon size={15} /></button>
+              <button className={layout === "table" ? "on" : ""} title="Table" aria-label="Table" onClick={() => setLayout("table")}><ListIcon size={15} /></button>
+            </span>
+          </span>
+        </div>
+        <div className="xs muted cp-sync">
+          <InfinityIcon size={13} style={{ color: META }} /> Meta synced {synced} ·
+          <button className="link xs" onClick={() => { setSynced("just now"); toast({ title: "Synced with Meta Ads Manager", sub: "Status & leads updated" }); }}><RefreshCwIcon size={12} /> Sync now</button>
+          <span className="ml-auto">Colours = your call statuses · click a colour to open those leads</span>
+        </div>
       </div>
 
-      <div className="grid g2">
-        <Card title="Two ways to add a campaign">
-          <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.9 }}>
-            <li><b style={{ color: META }}><InfinityIcon size={14} /> Fetch from Meta</b>: pulls campaigns from your Ads Manager. Leads and status stay in sync.</li>
-            <li><b><PlusIcon size={14} /> New campaign</b>: create one yourself (walk-in drive, old data, an offline event). Fill it by import or + Add Lead.</li>
-            <li>A manual campaign can be <b>linked to Meta later</b> with ∞ Link, and its Meta leads are added to it.</li>
-            <li>Meta leads go to the right campaign automatically using the lead&apos;s <code>campaign_id</code>.</li>
-          </ul>
-        </Card>
-        <Card title="Status columns are dynamic">
-          <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.9 }}>
-            <li>Columns are built from <Link href="/setup/statuses" className="b blue">Settings → Call Statuses</Link>, in the same order and colour.</li>
-            <li>Click any number to open that campaign filtered by that status.</li>
-            <li>A status switched off is hidden from the table; its old leads still show in &quot;All&quot;.</li>
-          </ul>
-        </Card>
-      </div>
+      {shown.length === 0 && <div className="card small muted" style={{ textAlign: "center", padding: 30 }}>No campaign matches. <button className="link" onClick={() => { setQ(""); setShow("all"); setBranch("any"); }}>Clear filters</button></div>}
+
+      {layout === "cards" ? (
+        <div className="cp-grid">
+          {shown.map((c) => (
+            <div key={c.id} className={`card cp-card ${stateOf(c) === "Paused" ? "paused" : ""}`}>
+              <div className="cp-head">
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <Link href={`/campaigns/${c.id}`} className="cp-name">{c.name}</Link>
+                  <div className="row nowrap" style={{ gap: 8, marginTop: 4 }}><Source c={c} /><StateBadge c={c} />{best?.id === c.id && <Badge tone="violet">★ Best</Badge>}</div>
+                </div>
+                <div className="cp-total"><b>{inr(c.total)}</b><span>leads</span></div>
+              </div>
+
+              <StackBar c={c} h={10} />
+
+              <div className="cp-stats">
+                <div><b className={c.counts.new ? "red" : ""}>{inr(c.counts.new ?? 0)}</b><span>Not called</span></div>
+                <div><b>{Math.round(reached(c))}%</b><span>Spoke to</span></div>
+                <div><b className="green">{conv(c).toFixed(1)}%</b><span>Interested</span></div>
+                <div><b>{inr(today(c))}</b><span>Today</span></div>
+              </div>
+
+              <div className="cp-chips">
+                {cols.filter((s) => c.counts[s.id]).slice(0, 5).map((s) => (
+                  <Link key={s.id} href={`/campaigns/${c.id}?status=${s.id}`} className="cp-chip" style={{ ["--c" as string]: s.color }}><i />{s.name} <b>{inr(c.counts[s.id])}</b></Link>
+                ))}
+                {!c.total && <span className="xs muted">Add leads with Import or + Add lead{!c.meta ? ", or link it to Meta" : ""}.</span>}
+              </div>
+
+              <div className="cp-foot">
+                <Link href={`/campaigns/${c.id}`} className="btn primary sm"><EyeIcon size={14} /> Open leads</Link>
+                {!c.total && <Link href="/import" className="btn sm"><UploadIcon size={14} /> Import</Link>}
+                {!c.meta && <button className="btn sm" onClick={() => setLinkRow(c)}><InfinityIcon size={14} /> Link to Meta</button>}
+                {c.total > 0 && <button className="btn sm ml-auto" onClick={() => togglePause(c)}>{stateOf(c) === "Paused" ? <><PlayIcon size={13} /> Resume</> : <><PauseIcon size={13} /> Pause</>}</button>}
+              </div>
+            </div>
+          ))}
+          <button className="cp-card cp-add" onClick={openAdd}><PlusIcon size={20} /><b>New campaign</b><span className="xs muted">Walk-in drive, old data, an event…</span></button>
+        </div>
+      ) : (
+        <div className="card flush tbl-wrap">
+          <table className="tbl cp-tbl">
+            <thead>
+              <tr>
+                <th>Campaign</th>
+                <th style={{ minWidth: 160 }}>Leads by status</th>
+                {cols.map((s) => <th key={s.id}><span className="row nowrap" style={{ gap: 5 }}><StatusDot color={s.color} />{s.name}</span></th>)}
+                <th>Total</th><th>Interested</th><th />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((c) => (
+                <tr key={c.id}>
+                  <td style={{ maxWidth: 230 }}><Link href={`/campaigns/${c.id}`} className="b lv-namebtn">{c.name}</Link><div className="row nowrap" style={{ gap: 6, marginTop: 3 }}><Source c={c} /><StateBadge c={c} /></div></td>
+                  <td><StackBar c={c} /></td>
+                  {cols.map((s) => (
+                    <td key={s.id}>{c.counts[s.id] ? <Link href={`/campaigns/${c.id}?status=${s.id}`} className="b cp-num" style={{ color: s.color }}>{inr(c.counts[s.id])}</Link> : <span className="faint">0</span>}</td>
+                  ))}
+                  <td><b>{inr(c.total)}</b></td>
+                  <td><b className="green">{conv(c).toFixed(1)}%</b></td>
+                  <td><div className="row nowrap" style={{ gap: 6 }}>
+                    <Link href={`/campaigns/${c.id}`} className="btn primary sm"><EyeIcon size={14} /> Open</Link>
+                    {!c.meta && <button className="btn sm" title="Link to a Meta campaign" onClick={() => setLinkRow(c)}><InfinityIcon size={14} /> Link</button>}
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Fetch from Meta */}
       <Modal open={fetchOpen} onClose={() => setFetchOpen(false)} size="lg"

@@ -14,7 +14,7 @@ export interface DemoUser {
 export const DEMO_USERS: DemoUser[] = [
   { email: "admin@acmerealty.in", password: "Admin@123", role: "admin", name: "Rahul Kapoor", initials: "RK", title: "Admin · Acme Realty", home: "/dashboard" },
   { email: "amit@acmerealty.in", password: "Leader@123", role: "tl", name: "Amit Verma", initials: "AV", title: "Team Leader · Acme Realty", home: "/dashboard" },
-  { email: "priya@acmerealty.in", password: "Agent@123", role: "agent", name: "Priya Sharma", initials: "PS", title: "Telecaller · Acme Realty", home: "/my-day" },
+  { email: "priya@acmerealty.in", password: "Agent@123", role: "agent", name: "Priya Sharma", initials: "PS", title: "Telecaller · Acme Realty", home: "/dashboard" },
   { email: "super@leadpilot.app", password: "Super@123", role: "super", name: "Super Admin", initials: "SA", title: "Platform owner", home: "/super" },
 ];
 

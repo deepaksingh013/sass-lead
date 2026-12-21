@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClockIcon, EyeIcon, GripVerticalIcon, HashIcon, ListIcon, PlusIcon, RotateCcwIcon, ToggleLeftIcon, Trash2Icon, TypeIcon, XIcon } from "lucide-react";
+import { CalendarClockIcon, EyeIcon, GripVerticalIcon, LockIcon, HashIcon, ListIcon, PlusIcon, RotateCcwIcon, ToggleLeftIcon, Trash2Icon, TypeIcon, XIcon } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Card } from "@/components/ui";
 import { Modal, Toggle, useToast } from "@/components/interactive";
 import { FieldInput, StatusIcon } from "@/components/status-fields";
-import { newField, resetStatusConfig, saveStatusConfig, useStatusConfig, type FieldType, type StatusDef, type StatusField } from "@/lib/status-config";
+import { isFixedStatus, newField, resetStatusConfig, saveStatusConfig, useStatusConfig, type FieldType, type StatusDef, type StatusField } from "@/lib/status-config";
 
 const COLORS = ["#2563eb", "#7c3aed", "#16a34a", "#a16207", "#c2410c", "#b91c1c", "#0d9488", "#db2777"];
 const ICONS = ["thumbs-up", "thumbs-down", "phone-forwarded", "phone-off", "pause", "calendar", "map-pin", "file-check", "star", "tag"];
@@ -57,7 +57,7 @@ export default function Statuses() {
     const st = STARTERS[starter];
     const id = `s-${Date.now().toString(36)}`;
     const color = COLORS[list.length % COLORS.length];
-    setList([...list, { id, name: newName.trim(), color, icon: st.icon, hint: "", type: st.type, active: true, fields: st.fields() }]);
+    setList([...list, { id, name: newName.trim(), color, icon: st.icon, hint: "", type: st.type, active: true, tab: true, fields: st.fields() }]);
     choose(id); setAdding(false); setNewName(""); setStarter(0);
     toast({ title: `“${newName.trim()}” added`, sub: "Telecallers can use it now" });
   };
@@ -77,19 +77,19 @@ export default function Statuses() {
         <div className="col">
           <Card flush>
             {list.map((s, i) => (
-              <div key={s.id} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()}
-                onDrop={() => { if (drag == null) return; const l = [...list]; const [m] = l.splice(drag, 1); l.splice(i, 0, m); setList(l); setDrag(null); }}
+              <div key={s.id} draggable={!isFixedStatus(s.id)} onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()}
+                onDrop={() => { if (drag == null || isFixedStatus(s.id)) return; const l = [...list]; const [m] = l.splice(drag, 1); l.splice(i, 0, m); setList(l); setDrag(null); }}
                 onClick={() => choose(s.id)}
                 className="row nowrap" style={{ gap: 10, padding: "10px 12px", cursor: "pointer", borderBottom: "1px solid var(--line-2)", background: s.id === selId ? "#eef2ff" : undefined, borderLeft: `3px solid ${s.id === selId ? s.color : "transparent"}`, opacity: s.active ? 1 : 0.45 }}>
                 <span style={{ width: 28, height: 28, borderRadius: 8, background: `${s.color}18`, color: s.color, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><StatusIcon name={s.icon} size={15} /></span>
                 <b className="small" style={{ flex: 1 }}>{s.name}</b>
                 {s.fields.length > 0 && <span className="xs muted">{s.fields.length} ask</span>}
-                <GripVerticalIcon size={14} color="#cbd5e1" style={{ cursor: "grab" }} />
+                {isFixedStatus(s.id) ? <LockIcon size={13} color="#94a3b8" aria-label="Fixed" /> : <GripVerticalIcon size={14} color="#cbd5e1" style={{ cursor: "grab" }} />}
               </div>
             ))}
             <button className="link small row" style={{ gap: 6, padding: 12 }} onClick={() => setAdding(true)}><PlusIcon size={14} /> Add status</button>
           </Card>
-          <div className="xs muted" style={{ padding: "0 4px" }}>Drag to change the order telecallers see.</div>
+          <div className="xs muted" style={{ padding: "0 4px" }}>Drag to change the order. This is also the order of the tabs in All Leads. <b>All</b> and <b>New</b> always come first and can&apos;t be turned off.</div>
         </div>
 
         {/* ── editor ── */}
@@ -99,7 +99,9 @@ export default function Statuses() {
               <div className="row">
                 <span style={{ width: 40, height: 40, borderRadius: 12, background: sel.color, color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><StatusIcon name={sel.icon} size={20} /></span>
                 <b style={{ fontSize: 18 }}>{sel.name || "Untitled"}</b>
-                <span className="row ml-auto small muted" style={{ gap: 8 }}>{sel.active ? "In use" : "Hidden"} <Toggle on={sel.active} onChange={(v) => update({ active: v })} /></span>
+                {isFixedStatus(sel.id)
+                  ? <span className="row ml-auto small muted" style={{ gap: 6 }}><LockIcon size={14} /> Always on · every new lead starts here</span>
+                  : <span className="row ml-auto small muted" style={{ gap: 8 }}>{sel.active ? "In use" : "Hidden"} <Toggle on={sel.active} onChange={(v) => update({ active: v })} /></span>}
               </div>
 
               {/* 1 */}
@@ -156,7 +158,19 @@ export default function Statuses() {
                 </div>
               </Section>
 
-              <button className="btn sm ghost" style={{ color: "var(--red)", alignSelf: "flex-start" }} onClick={() => setDel(sel)}><Trash2Icon size={13} /> Delete this status</button>
+              {/* 5 */}
+              <Section n={5} title="Show as a tab in All Leads?">
+                {isFixedStatus(sel.id) ? (
+                  <div className="small muted row" style={{ gap: 6 }}><LockIcon size={13} /> Always shown. The <b>All</b> and <b>New</b> tabs are fixed.</div>
+                ) : (
+                  <div className="row" style={{ gap: 10 }}>
+                    <Toggle on={!!sel.tab && sel.active} onChange={(v) => update({ tab: v })} />
+                    <span className="small">{!sel.active ? "Turn the status on first" : sel.tab ? "Shown as a tab" : "Not shown as a tab"}</span>
+                  </div>
+                )}
+              </Section>
+
+              {!isFixedStatus(sel.id) && <button className="btn sm ghost" style={{ color: "var(--red)", alignSelf: "flex-start" }} onClick={() => setDel(sel)}><Trash2Icon size={13} /> Delete this status</button>}
             </div>
 
             {/* preview + quick notes */}

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MailIcon, PhoneIcon, UserIcon, UserPlusIcon } from "lucide-react";
+import { MailIcon, PhoneIcon, PlusIcon, UserIcon, UserPlusIcon } from "lucide-react";
 import { useUser } from "./shell";
 import { Modal } from "./interactive";
 import { CAMPAIGNS, PICK_USERS, type Lead } from "@/lib/data";
-import { INDIAN_STATES, isPincode } from "@/lib/lead-fields";
+import { INDIAN_STATES, isPincode, saveExtra, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
+import { CustomFieldInput, NewFieldForm } from "./custom-fields";
 import { Select } from "@/components/select";
 
 /** Simple "Add lead" form. Agents' leads are assigned to themselves. */
@@ -19,7 +20,10 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
   const [owner, setOwner] = useState("");
   const [pincode, setPincode] = useState("");
   const [stateName, setStateName] = useState("");
-  useEffect(() => { if (open) { setName(""); setMobile(""); setEmail(""); setOwner(isAgent ? user?.name ?? "" : ""); setPincode(""); setStateName(""); } }, [open, isAgent, user?.name]);
+  const { custom } = useLeadCols();
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const [making, setMaking] = useState(false);
+  useEffect(() => { if (open) { setName(""); setMobile(""); setEmail(""); setOwner(isAgent ? user?.name ?? "" : ""); setPincode(""); setStateName(""); setExtra({}); setMaking(false); } }, [open, isAgent, user?.name]);
 
   const digits = mobile.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
   const validMobile = /^[6-9]\d{9}$/.test(digits);
@@ -27,8 +31,11 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
   const ready = name.trim().length > 1 && validMobile && !badPin;
 
   const save = () => {
+    const id = `lead-${Date.now().toString(36)}`;
+    const filled = Object.fromEntries(Object.entries(extra).filter(([, v]) => v.trim()));
+    if (Object.keys(filled).length) saveExtra(id, filled);
     onAdd({
-      id: `lead-${Date.now().toString(36)}`, name: name.trim(), mobile: `${digits.slice(0, 2)}xxxx${digits.slice(-4)}`, campaign, status: "new",
+      id, name: name.trim(), mobile: `${digits.slice(0, 2)}xxxx${digits.slice(-4)}`, campaign, status: "new",
       owner: owner || null, role: owner ? "Telecaller" : "", activity: "Just now", activitySub: "Added manually", recordings: 0,
     }, email.trim(), { pincode, state: stateName });
   };
@@ -59,13 +66,28 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
         </div>
         <div className="grid g2">
           <div className="field"><label>Pincode</label>
-            <input className="input" inputMode="numeric" maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))} placeholder="400069" />
+            <input className="input" inputMode="numeric" maxLength={6} value={pincode} onChange={(e) => { const p = e.target.value.replace(/\D/g, ""); setPincode(p); const st = stateFromPincode(p); if (st) setStateName(st); }} placeholder="400069" />
             {badPin && <div className="xs" style={{ color: "var(--red)" }}>Enter a 6-digit pincode</div>}
           </div>
           <div className="field"><label>State</label>
             <Select value={stateName} onChange={setStateName} options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} />
           </div>
         </div>
+        {(custom.length > 0 || !isAgent) && (
+          <div className="col" style={{ gap: 10, paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
+            {custom.length > 0 && <b className="small">More details</b>}
+            {custom.length > 0 && (
+              <div className="grid g2">
+                {custom.map((f) => (
+                  <div key={f.id} className="field"><label>{f.label}</label><CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} /></div>
+                ))}
+              </div>
+            )}
+            {!isAgent && (making
+              ? <NewFieldForm onCancel={() => setMaking(false)} onCreate={(f) => { setMaking(false); setExtra({ ...extra, [f.id]: "" }); }} />
+              : <button type="button" className="nf-add" style={{ alignSelf: "flex-start" }} onClick={() => setMaking(true)}><PlusIcon size={14} /> Make a new field</button>)}
+          </div>
+        )}
         <div className="xs muted">If this number is already a lead, we&apos;ll flag it in Duplicate Leads.</div>
       </div>
     </Modal>
