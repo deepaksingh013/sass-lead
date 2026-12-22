@@ -11,7 +11,9 @@ export function middleware(req: NextRequest) {
   if (pathname === "/login") {
     return user ? NextResponse.redirect(new URL(user.home, req.url)) : NextResponse.next();
   }
-  if (!user) return NextResponse.redirect(new URL("/login", req.url));
+  // public marketing site: no login needed; logged-out visitors to "/" see it
+  if (pathname === "/landing" || pathname.startsWith("/landing/")) return NextResponse.next();
+  if (!user) return NextResponse.redirect(new URL(pathname === "/" ? "/landing" : "/login", req.url));
   if (pathname === "/") return NextResponse.redirect(new URL(user.home, req.url));
   if (pathname.startsWith("/my-day")) return NextResponse.redirect(new URL("/dashboard", req.url)); // My Day was merged into the Dashboard
 

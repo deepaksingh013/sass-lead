@@ -10,16 +10,19 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "lucide-react": "^1.94.0",
     "next": "^15.5.31",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "read-excel-file": "^9.3.31"
+    "read-excel-file": "^9.3.31",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/node": "20.17.10",
     "@types/react": "19.0.2",
     "@types/react-dom": "19.0.2",
+    "@types/three": "^0.188.0",
     "typescript": "5.7.2"
   }
 }
