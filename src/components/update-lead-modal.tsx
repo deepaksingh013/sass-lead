@@ -1,14 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MessageCircleIcon, MicIcon, PhoneIcon, PlayIcon, UserIcon } from "lucide-react";
-import { Avatar, StatusBadge } from "./ui";
+import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MessageCircleIcon, MicIcon, PhoneIcon, PlayIcon, PlusIcon, Settings2Icon, UserIcon } from "lucide-react";
+import { Avatar } from "./ui";
 import { Modal, Toggle, useToast } from "./interactive";
 import { Select } from "./select";
-import { FieldInput, StatusIcon, prettyDate, useQuickTimes } from "./status-fields";
+import { FieldInput, StatusIcon, StatusPill, prettyDate, useQuickTimes } from "./status-fields";
 import { useStatusConfig } from "@/lib/status-config";
 import { INDIAN_STATES, isPincode, locationOf, saveExtra, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
-import { CustomFieldInput } from "./custom-fields";
+import { CustomFieldInput, NewFieldForm } from "./custom-fields";
+import { useUser } from "./shell";
 import { LEAD_EMAILS, type Lead } from "@/lib/data";
 
 export type LeadDetails = { name: string; email: string; pincode: string; state: string };
@@ -29,6 +31,11 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   const statuses = all.filter((x) => x.active);
   const times = useQuickTimes();
   const cols = useLeadCols();
+  const user = useUser();
+  const canAddField = user?.role === "admin" || user?.role === "tl";
+  const [making, setMaking] = useState(false);
+  // the client's own fields that are switched on (Setup → Customer Fields)
+  const own = cols.custom.filter((f) => !f.off);
 
   // ---- customer details (what we have now) ----
   const start = useMemo<LeadDetails>(() => {
@@ -42,13 +49,14 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   // the client's own fields (Budget, Address…)
   const startExtra = useMemo(() => ({ ...cols.extra[lead.id] }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [extra, setExtra] = useState<Record<string, string>>(startExtra);
-  const extraChanged = cols.custom.filter((f) => (extra[f.id] ?? "").trim() !== (startExtra[f.id] ?? ""));
+  const extraChanged = own.filter((f) => (extra[f.id] ?? "").trim() !== (startExtra[f.id] ?? ""));
   const changed = [...(Object.keys(start) as (keyof LeadDetails)[]).filter((k) => d[k].trim() !== start[k]), ...extraChanged.map((f) => f.id)];
   const badEmail = !!d.email && !isEmail(d.email);
   const badPin = !!d.pincode && !isPincode(d.pincode);
   const badName = d.name.trim().length < 2;
   const detailsOk = !badEmail && !badPin && !badName;
-  const stillMissing = (["email", "pincode", "state"] as const).filter((k) => !d[k].trim()).length + cols.custom.filter((f) => !(extra[f.id] ?? "").trim()).length;
+  const stillMissing = (["email", "pincode", "state"] as const).filter((k) => !d[k].trim()).length + own.filter((f) => !(extra[f.id] ?? "").trim()).length;
+  const needOwn = own.filter((f) => f.required && !(extra[f.id] ?? "").trim());
 
   const setPincode = (v: string) => {
     const pin = v.replace(/\D/g, "").slice(0, 6);
@@ -76,8 +84,9 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   const addNote = (t: string) => setNote((n) => (n.includes(t) ? n : n ? `${n}, ${t.toLowerCase()}` : t));
 
   // can save: a status with its required answers, or just corrected details
-  const ready = detailsOk && (s ? missingAns.length === 0 : changed.length > 0);
+  const ready = detailsOk && needOwn.length === 0 && (s ? missingAns.length === 0 : changed.length > 0);
   const summary = !detailsOk ? "Fix the highlighted detail"
+    : needOwn.length ? `Fill “${needOwn[0].label}” in Customer details`
     : s && missingAns.length ? `${s.name} · fill “${missingAns[0].label}”`
     : !s && !changed.length ? "Pick what happened, or fill the missing details"
     : [s?.name, ...(s ? fields.filter((f) => values[f.id]).slice(0, 1).map((f) => (f.type === "datetime" ? `next call ${prettyDate(values[f.id])}` : values[f.id])) : []),
@@ -103,7 +112,7 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
       <div className="row nowrap" style={{ gap: 12, padding: 12, borderRadius: 12, background: "#f8fafc", border: "1px solid var(--line)" }}>
         <Avatar name={d.name || lead.name} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="row nowrap" style={{ gap: 8 }}><b style={{ fontSize: 15 }}>{d.name || lead.name}</b><StatusBadge id={lead.status} /></div>
+          <div className="row nowrap" style={{ gap: 8 }}><b style={{ fontSize: 15 }}>{d.name || lead.name}</b><StatusPill id={lead.status} /></div>
           <div className="xs muted">+91 {lead.mobile} · {campaign}</div>
         </div>
         <button className="btn sm green" title="WhatsApp" aria-label="WhatsApp" onClick={() => toast({ title: `WhatsApp opened for ${lead.name}` })}><MessageCircleIcon size={15} /></button>
@@ -136,10 +145,19 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
           <Detail label="State" icon={<MapPinIcon size={14} />} missing={!d.state} hint={autoState && d.state ? "Filled from pincode" : ""}>
             <Select value={d.state} onChange={(v) => { setD({ ...d, state: v }); setAutoState(false); setStateByHand(true); }} options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} />
           </Detail>
-          {cols.custom.map((f) => (
-            <Detail key={f.id} label={f.label} icon={<ClipboardListIcon size={14} />} missing={!(extra[f.id] ?? "").trim()}>
+          {own.map((f) => (
+            <Detail key={f.id} label={f.label} icon={<ClipboardListIcon size={14} />} missing={!(extra[f.id] ?? "").trim()} required={f.required}>
               <CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} />
             </Detail>
+          ))}
+          {canAddField && (making ? (
+            <div style={{ gridColumn: "1 / -1" }}><NewFieldForm onCancel={() => setMaking(false)} onCreate={(f) => { setMaking(false); toast({ title: `“${f.label}” added for every lead` }); }} /></div>
+          ) : (
+            <div className="ud-add">
+              <button type="button" className="btn sm soft" onClick={() => setMaking(true)}><PlusIcon size={14} /> Add field</button>
+              <span className="xs muted">e.g. City, Course, Company name. It is added for every lead.</span>
+              {user?.role === "admin" && <Link className="btn sm ghost ml-auto" href="/setup/fields" onClick={onClose}><Settings2Icon size={14} /> Manage fields</Link>}
+            </div>
           ))}
         </div>
       ) : (<>
@@ -206,10 +224,10 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   );
 }
 
-function Detail({ label, icon, missing, error, hint, children }: { label: string; icon: React.ReactNode; missing: boolean; error?: string; hint?: string; children: React.ReactNode }) {
+function Detail({ label, icon, missing, required, error, hint, children }: { label: string; icon: React.ReactNode; missing: boolean; required?: boolean; error?: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className={`field ud-field ${missing ? "missing" : ""} ${error ? "bad" : ""}`}>
-      <label className="row nowrap" style={{ gap: 5 }}>{icon}{label}{missing && <span className="ud-miss">Missing</span>}</label>
+    <div className={`field ud-field ${missing ? "missing" : ""} ${missing && required ? "need" : ""} ${error ? "bad" : ""}`}>
+      <label className="row nowrap" style={{ gap: 5 }}>{icon}{label}{required && <span style={{ color: "var(--red)" }}>*</span>}{missing && <span className={`ud-miss ${required ? "req" : ""}`}>{required ? "Required" : "Missing"}</span>}</label>
       {children}
       {error ? <div className="xs" style={{ color: "var(--red)" }}>{error}</div> : hint ? <div className="xs" style={{ color: "var(--green)" }}>✓ {hint}</div> : null}
     </div>

@@ -20,6 +20,10 @@ export const STATUSES: Status[] = [
   { id: "callback", name: "Call Back", color: "#7c3aed", tone: "violet", type: "Follow-up", ask: "Ask date & time", column: true, active: true, isNew: true },
   { id: "notconnected", name: "Not Connected", color: "#475569", tone: "gray", type: "Open", ask: "Auto retry next day", column: true, active: true },
   { id: "interested", name: "Interested", color: "#16a34a", tone: "green", type: "Follow-up", ask: "Ask budget & date", column: true, active: true },
+  // real-estate pack (Setup → Call Statuses → Ready-made). A loan or education client removes these.
+  { id: "sitevisit", name: "Site Visit Fixed", color: "#0d9488", tone: "teal", type: "Follow-up", ask: "Ask visit date & project", column: true, active: true },
+  { id: "visitdone", name: "Site Visit Done", color: "#6d28d9", tone: "violet", type: "Follow-up", ask: "Ask feedback & next date", column: true, active: true },
+  { id: "booked", name: "Booking Done", color: "#15803d", tone: "green", type: "Closed – won", ask: "Ask unit & amount", column: true, active: true },
   { id: "holding", name: "Holding", color: "#a16207", tone: "amber", type: "Follow-up", ask: "Ask hold date", column: true, active: true },
   { id: "notinterested", name: "Not Interested", color: "#b91c1c", tone: "red", type: "Closed – lost", ask: "Ask reason", column: true, active: true },
   { id: "wrong", name: "Wrong Number", color: "#9ca3af", tone: "gray", type: "Closed – lost", ask: "—", column: false, active: false },
@@ -101,7 +105,7 @@ export interface Lead {
 export const ALL_LEADS: Lead[] = [
   { id: "ravi-kulkarni", name: "Ravi Kulkarni", mobile: "98xxxx4410", campaign: "Skyline Heights – Facebook", status: "interested", owner: "Priya Sharma", role: "Telecaller", activity: "Today, 04:12 pm", activitySub: "Call 3:42 by Priya", recordings: 3 },
   { id: "anita-rao", name: "Anita Rao", mobile: "97xxxx8820", campaign: "Skyline Heights – Facebook", status: "callback", owner: "Karan Mehta", role: "Telecaller", activity: "Today, 04:05 pm", activitySub: "Missed our call", recordings: 1 },
-  { id: "deepak-singh", name: "Deepak Singh", mobile: "99xxxx1043", campaign: "Green Park – Facebook", status: "holding", owner: "Sneha Iyer", role: "Telecaller", activity: "Today, 03:47 pm", activitySub: "Visit Sat 11 am", recordings: 2 },
+  { id: "deepak-singh", name: "Deepak Singh", mobile: "99xxxx1043", campaign: "Green Park – Facebook", status: "sitevisit", owner: "Sneha Iyer", role: "Telecaller", activity: "Today, 03:47 pm", activitySub: "Visit Sat 11 am", recordings: 2 },
   { id: "kavya-n", name: "Kavya N.", mobile: "90xxxx5532", campaign: "Skyline Heights – Instagram", status: "notconnected", owner: "Arjun Das", role: "Telecaller", activity: "Today, 03:40 pm", activitySub: "Switched off ×3", recordings: 0 },
   { id: "mohit-gupta", name: "Mohit Gupta", mobile: "88xxxx7781", campaign: "Skyline Heights – Instagram", status: "new", owner: null, role: "", activity: "Today, 10:12 am", activitySub: "Imported", recordings: 0 },
   { id: "pooja-shah", name: "Pooja Shah", mobile: "98xxxx6650", campaign: "Green Park – Facebook", status: "pending", owner: "Priya Sharma", role: "Telecaller", activity: "Yesterday, 06:20 pm", activitySub: "Updated by Priya", recordings: 2 },
@@ -122,7 +126,7 @@ export const LEAD_EMAILS: Record<string, string> = {
 const FIRST = ["Aarav", "Vivaan", "Aditya", "Ishaan", "Reyansh", "Ananya", "Diya", "Saanvi", "Kiara", "Myra", "Rahul", "Neha", "Rohan", "Pooja", "Vikram", "Sonal", "Amit", "Kavita", "Suresh", "Meena", "Harsh", "Tanvi", "Nitin", "Ritu"];
 const LAST = ["Patil", "Shah", "Iyer", "Reddy", "Gupta", "Kulkarni", "Nair", "Joshi", "Mehta", "Desai", "Rao", "Khan", "Singh", "Das", "Menon", "Bose"];
 const CAMPS = ["Skyline Heights – Facebook", "Skyline Heights – Instagram", "Green Park – Facebook", "Old Leads 2025"];
-const STS = ["new", "pending", "pending", "callback", "notconnected", "notconnected", "interested", "holding", "notinterested"];
+const STS = ["new", "pending", "pending", "callback", "notconnected", "notconnected", "interested", "sitevisit", "holding", "notinterested", "visitdone", "booked"];
 const OWNERS = ["Priya Sharma", "Karan Mehta", "Fatima Khan", "Sneha Iyer", "Arjun Das", "Rohit Nair", null];
 export const SAMPLE_LEADS: Lead[] = Array.from({ length: 230 }, (_, i) => {
   const name = `${FIRST[i % FIRST.length]} ${LAST[(Math.floor(i / FIRST.length) + i) % LAST.length]}`;
@@ -137,7 +141,7 @@ export const SAMPLE_LEADS: Lead[] = Array.from({ length: 230 }, (_, i) => {
   };
 });
 
-export const ALL_LEAD_COUNTS: Record<string, number> = { all: 48210, new: 312, pending: 1635, callback: 412, notconnected: 13408, interested: 9180, holding: 178, notinterested: 7980 };
+export const ALL_LEAD_COUNTS: Record<string, number> = { all: 48210, new: 312, pending: 1635, callback: 412, notconnected: 13408, interested: 7144, sitevisit: 1240, visitdone: 610, booked: 186, holding: 178, notinterested: 7980 };
 
 export const CAMPAIGN_LEADS: Lead[] = [
   { id: "c1", name: "Ramesh Kumar", mobile: "96677xxx22", campaign: "", status: "pending", owner: "Priya", role: "Telecaller", activity: "18 Dec, 07:56 pm", activitySub: "", recordings: 2 },

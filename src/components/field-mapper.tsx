@@ -27,6 +27,8 @@ export const auto = (col: string, custom: CustomField[]) => {
   const c = norm(col);
   return TARGETS.find((t) => t.aliases.includes(c))?.value
     ?? custom.find((f) => norm(f.label) === c)?.id
+    // "what_is_your_budget?" → Budget
+    ?? custom.find((f) => norm(f.label).length >= 4 && c.includes(norm(f.label)))?.id
     ?? HINTS.find(([re]) => re.test(c))?.[1]
     ?? SKIP;
 };
@@ -36,9 +38,15 @@ export const auto = (col: string, custom: CustomField[]) => {
  * the fixed ones (Name, Mobile…), the client's own fields, or a new field made right here.
  * Matches automatically by name; anything else is not imported.
  */
-export function FieldMapper({ rows, sourceLabel = "File column" }: { rows: { col: string; sample?: string }[]; sourceLabel?: string }) {
+export function FieldMapper({ rows, sourceLabel = "File column", value, onChange }: {
+  rows: { col: string; sample?: string }[]; sourceLabel?: string;
+  /** pass both to keep the mapping outside (e.g. saved per Meta form) */
+  value?: Record<string, string>; onChange?: (m: Record<string, string>) => void;
+}) {
   const { custom } = useLeadCols();
-  const [map, setMap] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.col, auto(r.col, custom)])));
+  const [own, setOwn] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.col, auto(r.col, custom)])));
+  const map = value ?? own;
+  const setMap = onChange ?? setOwn;
   const [making, setMaking] = useState<string | null>(null);
   const options = [
     ...TARGETS.map((t) => ({ value: t.value, label: t.label })),
@@ -51,7 +59,7 @@ export function FieldMapper({ rows, sourceLabel = "File column" }: { rows: { col
 
   return (
     <>
-      <div className="row xs muted" style={{ gap: 6, marginBottom: 8 }}><SparklesIcon size={13} /> {matched} of {rows.length} columns matched. Column not in the list? Pick <b>+ New field…</b> to make your own.</div>
+      <div className="row xs muted" style={{ gap: 6, marginBottom: 8 }}><SparklesIcon size={13} /> {matched} of {rows.length} {sourceLabel.toLowerCase().includes("question") ? "questions" : "columns"} matched. Not in the list? Pick <b>+ New field…</b> to make your own.</div>
       <table className="tbl">
         <thead><tr><th>{sourceLabel}</th>{hasSample && <th>Sample</th>}<th style={{ width: 220 }}>Save into</th></tr></thead>
         <tbody>

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Menu, Minus, Play, Sparkles, X } from "lucide-react";
 import { SARVAM_LANGUAGES } from "@/lib/data";
+import { addSetupRequest } from "@/lib/setup-requests";
 import {
   AUTOPILOT, BRAND, COMPARE, FAQ, FEATURES, FOOTER, HOW, INDUSTRIES, INTEGRATIONS, JOURNEY, NAV_LINKS, PILLARS, PLANS, PLAN_TABLE,
   PRICING_FAQ, PROOF, R, ROLE_VIEWS, SHOWCASES, STATS, TOUR, shot, type Showcase,
@@ -508,14 +509,21 @@ export function Faq({ items = FAQ, asPage = false, title }: { items?: { q: strin
   );
 }
 
+const PAGE_NAMES: Record<string, string> = {
+  [R.home]: "Home", [R.features]: "Features", [R.how]: "How it works", [R.pricing]: "Pricing", [R.faq]: "FAQ", [R.contact]: "Contact",
+};
+
 export function Start({ asPage = false }: { asPage?: boolean }) {
   const [sent, setSent] = useState(false);
+  const path = usePathname();
   const H = asPage ? "h1" : "h2";
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
-    const body = `Name: ${d.get("name")}\nCompany: ${d.get("company")}\nPhone: ${d.get("phone")}\nTeam size: ${d.get("size")}\nLeads come from: ${d.get("source")}`;
-    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`LeadPilot setup request — ${d.get("company")}`)}&body=${encodeURIComponent(body)}`;
+    const get = (k: string) => String(d.get(k) ?? "").trim();
+    const page = PAGE_NAMES[path.replace(/\/$/, "")] ?? "Website";
+    // goes to Super Admin → Setup Requests
+    addSetupRequest({ name: get("name"), company: get("company"), phone: get("phone"), size: get("size"), source: get("source"), page });
     setSent(true);
   };
   return (
@@ -540,9 +548,9 @@ export function Start({ asPage = false }: { asPage?: boolean }) {
           {sent ? (
             <div className="lx-form-done">
               <span className="lx-yes big"><Check size={22} /></span>
-              <h3>Your email app should open now</h3>
-              <p>Send the email and we&apos;ll get back to you. If nothing opened, write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
-              <button type="button" className="lx-link" onClick={() => setSent(false)}>Edit details</button>
+              <h3>Thank you! Request received</h3>
+              <p>Our team will call you within one working day to set up LeadPilot for you. Questions? Write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+              <button type="button" className="lx-link" onClick={() => setSent(false)}>Send another request</button>
             </div>
           ) : (
             <>
@@ -559,7 +567,7 @@ export function Start({ asPage = false }: { asPage?: boolean }) {
                 </label>
               </div>
               <button className="lx-btn block lg" type="submit">Send request <ArrowRight size={16} /></button>
-              <p className="lx-form-note">Opens your email app with these details filled in.</p>
+              <p className="lx-form-note">We call you back within one working day. No spam.</p>
             </>
           )}
         </form>

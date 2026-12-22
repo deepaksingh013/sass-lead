@@ -20,7 +20,7 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
   const [owner, setOwner] = useState("");
   const [pincode, setPincode] = useState("");
   const [stateName, setStateName] = useState("");
-  const { custom } = useLeadCols();
+  const custom = useLeadCols().custom.filter((f) => !f.off);
   const [extra, setExtra] = useState<Record<string, string>>({});
   const [making, setMaking] = useState(false);
   useEffect(() => { if (open) { setName(""); setMobile(""); setEmail(""); setOwner(isAgent ? user?.name ?? "" : ""); setPincode(""); setStateName(""); setExtra({}); setMaking(false); } }, [open, isAgent, user?.name]);

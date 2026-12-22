@@ -28,7 +28,13 @@ export const BUILTIN_COLUMNS = [
 
 /** A field the client made themselves (from Import, Add lead or the Columns menu), e.g. "Budget". */
 export type CustomFieldType = "text" | "number" | "date" | "choice";
-export interface CustomField { id: string; label: string; type: CustomFieldType; options?: string[] }
+export interface CustomField {
+  id: string; label: string; type: CustomFieldType; options?: string[];
+  /** telecaller can't save the lead update while this is empty */
+  required?: boolean;
+  /** hidden from Add lead / Update (old values are kept) */
+  off?: boolean;
+}
 export const CUSTOM_TYPES: { value: CustomFieldType; label: string }[] = [
   { value: "text", label: "Text" }, { value: "number", label: "Number" }, { value: "date", label: "Date" }, { value: "choice", label: "Pick one" },
 ];
@@ -47,14 +53,24 @@ interface Store {
   custom: CustomField[];
   /** values of the client's own fields: lead id → field id → value */
   extra: Record<string, Record<string, string>>;
+  /** Meta instant form name → form question → field it is saved into */
+  metaMaps: Record<string, Record<string, string>>;
 }
 
 /** extra columns start hidden; turn them on from the Columns button */
 const DEFAULTS: Store = {
   hidden: ["email", "platform", "remarks", "pincode"],
   values: {},
-  custom: [{ id: "cf-budget", label: "Budget", type: "text" }],
-  extra: { "ravi-kulkarni": { "cf-budget": "₹85 lakh" }, "deepak-singh": { "cf-budget": "₹1.1 Cr" }, "nikhil-bose": { "cf-budget": "₹70 lakh" } },
+  custom: [
+    { id: "cf-budget", label: "Budget", type: "text" },
+    { id: "cf-ptype", label: "Property type", type: "choice", options: ["1 BHK", "2 BHK", "3 BHK", "Villa", "Plot"] },
+    { id: "cf-location", label: "Preferred location", type: "text" },
+  ],
+  extra: {
+    "ravi-kulkarni": { "cf-budget": "₹85 lakh", "cf-ptype": "2 BHK", "cf-location": "Andheri East" },
+    "deepak-singh": { "cf-budget": "₹1.1 Cr", "cf-ptype": "3 BHK" }, "nikhil-bose": { "cf-budget": "₹70 lakh" },
+  },
+  metaMaps: {},
 };
 const KEY = "lp_lead_cols_v4";
 const listeners = new Set<() => void>();
@@ -88,7 +104,26 @@ export function addCustomField(label: string, type: CustomFieldType = "text", op
 }
 export function removeCustomField(id: string) {
   const st = read();
-  saveLeadCols({ custom: st.custom.filter((f) => f.id !== id), hidden: st.hidden.filter((h) => h !== id) });
+  const metaMaps = Object.fromEntries(Object.entries(st.metaMaps).map(([form, m]) => [form, Object.fromEntries(Object.entries(m).map(([q, v]) => [q, v === id ? "skip" : v]))]));
+  saveLeadCols({ custom: st.custom.filter((f) => f.id !== id), hidden: st.hidden.filter((h) => h !== id), metaMaps });
+}
+export function updateCustomField(id: string, patch: Partial<CustomField>) {
+  const st = read();
+  saveLeadCols({ custom: st.custom.map((f) => (f.id === id ? { ...f, ...patch, options: (patch.type ?? f.type) === "choice" ? patch.options ?? f.options ?? [] : undefined } : f)) });
+}
+/** Move a field up (-1) or down (+1) in every form. */
+export function moveCustomField(id: string, dir: -1 | 1) {
+  const list = [...read().custom];
+  const i = list.findIndex((f) => f.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  saveLeadCols({ custom: list });
+}
+/** Save which lead field each question of one Meta form goes into. */
+export function saveMetaMap(form: string, map: Record<string, string>) {
+  const st = read();
+  saveLeadCols({ metaMaps: { ...st.metaMaps, [form]: map } });
 }
 /** Save the client's own field values for one lead. */
 export function saveExtra(leadId: string, vals: Record<string, string>) {

@@ -1223,3 +1223,27 @@ button.topbar-search { cursor: pointer; text-align: left; font: inherit; }
 .db-fu-row.late > b { color: #dc2626; }
 .db-fu-go { color: #cbd5e1; }
 .db-fu-row:hover .db-fu-go { color: #4f46e5; }
+
+/* ---- Customer Fields (setup) ---- */
+.mt4 { margin-top: 4px; }
+.cf-grid { grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); align-items: start; }
+.cf-tbl td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
+.cf-tbl .cf-in { padding: 6px 10px; }
+.cf-tbl .cf-fixed td { background: #fafbfc; }
+@media (max-width: 1100px) { .cf-grid { grid-template-columns: 1fr; } }
+/* Meta form mapping */
+.mf-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
+.mf-pill.ok { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+.mf-pill.warn { color: #a16207; border-color: #fde68a; background: #fffbeb; }
+.mf-pill:hover { border-color: var(--primary); }
+.ud-add { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.ud-miss.req { color: #b91c1c; background: #fee2e2; }
+.ud-field.need .input, .ud-field.need .ddsel { border-color: #fca5a5; background: #fff8f8; }
+
+/* ---- Super Admin · Setup Requests ---- */
+.rq-bar { gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.rq-tbl td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; white-space: nowrap; }
+.rq-tbl .rq-note { width: 100%; }
+.rq-tbl tr.rq-new td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.rq-tbl .rq-note { padding: 5px 9px; min-width: 120px; font-size: 12.5px; }
+.nowrap { white-space: nowrap; }

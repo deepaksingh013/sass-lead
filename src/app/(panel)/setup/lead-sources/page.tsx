@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { Page } from "@/components/shell";
 import { Badge, Card, HBars, Note, Stat } from "@/components/ui";
-import { Toggle, useToast } from "@/components/interactive";
-import { FlagIcon, InfinityIcon, RefreshCwIcon } from "lucide-react";
+import { Modal, Toggle, useToast } from "@/components/interactive";
+import { FieldMapper, SKIP, auto } from "@/components/field-mapper";
+import { saveMetaMap, useLeadCols } from "@/lib/lead-fields";
+import { AlertCircleIcon, CheckIcon, FlagIcon, InfinityIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
 
 const META = "#0866ff";
 
@@ -17,6 +19,17 @@ const FORMS: Form[] = [
   { name: "Skyline – NRI Enquiry", page: "Skyline Heights by Acme", on: ["fb"], today: 21, active: true },
   { name: "Diwali Campaign 2026", page: "Acme Realty", on: ["fb", "ig"], today: 0, active: false },
 ];
+
+/** Questions each instant form asks (as Meta sends them), with a sample answer. */
+type Q = { col: string; sample?: string };
+const BASE: Q[] = [{ col: "full_name", sample: "Ravi Kulkarni" }, { col: "phone_number", sample: "+91 98xxxx4410" }];
+const QUESTIONS: Record<string, Q[]> = {
+  "2BHK Andheri – Dec Offer": [...BASE, { col: "email", sample: "ravi.k@gmail.com" }, { col: "what_is_your_budget?", sample: "₹80L – ₹1 Cr" }, { col: "preferred_location?", sample: "Andheri East" }, { col: "when_do_you_plan_to_buy?", sample: "Within 3 months" }],
+  "Site Visit Booking Form": [...BASE, { col: "preferred_visit_date", sample: "2026-12-27" }, { col: "property_type", sample: "2 BHK" }, { col: "city", sample: "Mumbai" }],
+  "Skyline Heights – Price Sheet": [...BASE, { col: "email", sample: "anita.rao@yahoo.in" }, { col: "zip_code", sample: "400053" }, { col: "budget", sample: "₹1.2 Cr" }],
+  "Skyline – NRI Enquiry": [...BASE, { col: "email", sample: "nikhil.b@outlook.com" }, { col: "country_of_residence", sample: "UAE" }, { col: "property_type", sample: "3 BHK" }, { col: "best_time_to_call", sample: "Evening IST" }],
+  "Diwali Campaign 2026": [...BASE, { col: "state", sample: "Maharashtra" }, { col: "what_is_your_budget?", sample: "₹60L" }],
+};
 
 const SPEED: [string, "fb" | "ig", string, string, string, boolean][] = [
   ["Ravi Kulkarni", "fb", "10:42:01", "10:42:03", "10:45:40", true], ["Anita Rao", "ig", "10:42:01", "10:42:04", "10:47:12", true],
@@ -30,6 +43,14 @@ const Icon = ({ p }: { p: "fb" | "ig" }) => (
 export default function LeadSources() {
   const toast = useToast();
   const [forms, setForms] = useState(FORMS);
+  const lf = useLeadCols();
+  const [mapping, setMapping] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  // saved mapping for a form, or the automatic guess when it was never mapped
+  const mapOf = (form: string) => Object.fromEntries((QUESTIONS[form] ?? []).map((q) => [q.col, lf.metaMaps[form]?.[q.col] ?? auto(q.col, lf.custom)]));
+  const known = new Set(["name", "mobile", "email", "pincode", "state", "campaign", ...lf.custom.map((f) => f.id)]);
+  const mappedCount = (form: string) => Object.values(mapOf(form)).filter((v) => v !== SKIP && known.has(v)).length;
+  const openMap = (form: string) => { setDraft(mapOf(form)); setMapping(form); };
   return (
     <Page title="Meta Lead Ads" crumb="Acme Realty / Setup / Lead Sources"
       actions={<Link className="btn primary sm" href="/import?source=facebook"><InfinityIcon size={14} /> Manage Meta sync</Link>}>
@@ -51,14 +72,24 @@ export default function LeadSources() {
         <Stat label="Meta leads this week" value="1,942" hint="Facebook + Instagram" />
       </div>
 
+      <Note tone="blue">Every form asks different questions. Click <b>Fields</b> on a form to choose where each answer is saved: Name, Mobile, or one of your own <Link href="/setup/fields" className="link">Customer Fields</Link>. Unmapped answers go into the lead&apos;s note.</Note>
+
       <div className="grid g2">
         <Card title="Instant forms syncing" sub="Turn a form off to stop pulling its leads" flush>
           <table className="tbl">
-            <thead><tr><th>Form</th><th>Runs on</th><th>Today</th><th>Sync</th></tr></thead>
+            <thead><tr><th>Form</th><th>Runs on</th><th>Fields</th><th>Today</th><th>Sync</th></tr></thead>
             <tbody>{forms.map((f, i) => (
               <tr key={f.name} style={{ opacity: f.active ? 1 : 0.55 }}>
                 <td><b>{f.name}</b><div className="sub">{f.page}</div></td>
                 <td><div className="row nowrap" style={{ gap: 4 }}>{f.on.map((o) => <Icon key={o} p={o} />)}</div></td>
+                <td>{(() => {
+                  const n = mappedCount(f.name), all = QUESTIONS[f.name]?.length ?? 0;
+                  return (
+                    <button className={`mf-pill ${n === all ? "ok" : "warn"}`} title="Choose which field each form question is saved into" onClick={() => openMap(f.name)}>
+                      {n === all ? <CheckIcon size={12} /> : <AlertCircleIcon size={12} />} {n}/{all} mapped
+                    </button>
+                  );
+                })()}</td>
                 <td>{f.active ? f.today : "—"}</td>
                 <td><Toggle on={f.active} onChange={(v) => { setForms(forms.map((x, j) => (j === i ? { ...x, active: v } : x))); toast({ title: `${f.name} ${v ? "syncing" : "paused"}` }); }} /></td>
               </tr>
@@ -81,6 +112,15 @@ export default function LeadSources() {
           </Card>
         </div>
       </div>
+      <Modal open={!!mapping} onClose={() => setMapping(null)} size="lg" title={<span className="row" style={{ gap: 8 }}><InfinityIcon size={16} color={META} /> Map form fields</span>}
+        sub={<>Form: <b>{mapping}</b>. New leads from this form fill the fields you pick.</>}
+        footer={<>
+          <Link className="btn sm ghost" href="/setup/fields"><Settings2Icon size={14} /> Manage customer fields</Link>
+          <button className="btn ml-auto" onClick={() => setMapping(null)}>Cancel</button>
+          <button className="btn primary" onClick={() => { if (mapping) { saveMetaMap(mapping, draft); toast({ title: "Mapping saved", sub: `New leads from “${mapping}” will fill these fields` }); } setMapping(null); }}><CheckIcon size={15} /> Save mapping</button>
+        </>}>
+        {mapping && <FieldMapper key={mapping} rows={QUESTIONS[mapping] ?? []} sourceLabel="Form question" value={draft} onChange={setDraft} />}
+      </Modal>
     </Page>
   );
 }

@@ -52,6 +52,7 @@ const LOOK: Record<string, [string, string]> = {
   new: ["circle-dot", "Not called yet"], pending: ["clock", "Call not finished"], callback: ["phone-forwarded", "Call again later"],
   notconnected: ["phone-off", "Didn't pick up"], interested: ["thumbs-up", "Wants to buy"], holding: ["pause", "Will decide later"],
   notinterested: ["thumbs-down", "Not buying"], wrong: ["circle-x", "Number is wrong"],
+  sitevisit: ["map-pin", "Visit date fixed"], visitdone: ["home", "Saw the project"], booked: ["circle-check", "Flat booked"],
 };
 const FIELDS: Record<string, StatusField[]> = {
   callback: [{ id: "f1", label: "When to call back?", type: "datetime", required: true }],
@@ -62,26 +63,52 @@ const FIELDS: Record<string, StatusField[]> = {
     { id: "f5", label: "Site visit planned?", type: "yesno", required: false },
   ],
   holding: [{ id: "f6", label: "Check back on", type: "datetime", required: true }],
+  sitevisit: [
+    { id: "f8", label: "Visit date & time", type: "datetime", required: true },
+    { id: "f9", label: "Which project?", type: "choice", required: false, options: ["Skyline Heights", "Green Park", "Acme Residency"] },
+    { id: "f10", label: "Pickup needed?", type: "yesno", required: false },
+  ],
+  visitdone: [
+    { id: "f11", label: "Did the customer like it?", type: "choice", required: true, options: ["Liked it", "Thinking", "Didn't like"] },
+    { id: "f12", label: "Next follow-up", type: "datetime", required: true },
+  ],
+  booked: [
+    { id: "f13", label: "Flat / unit no.", type: "text", required: true },
+    { id: "f14", label: "Booking amount (₹)", type: "number", required: false },
+  ],
   notinterested: [{ id: "f7", label: "Why not interested?", type: "choice", required: true, options: ["Budget too high", "Bought elsewhere", "Location too far", "Just enquiring", "Other"] }],
 };
 
+const toDef = (s: Status): StatusDef => ({
+  id: s.id, name: s.name, color: s.color, type: s.type, active: s.active, tab: s.column,
+  icon: LOOK[s.id]?.[0] ?? "tag", hint: LOOK[s.id]?.[1] ?? "", fields: FIELDS[s.id] ?? [],
+});
 const DEFAULTS: StatusConfig = {
-  statuses: STATUSES.map((s) => ({
-    id: s.id, name: s.name, color: s.color, type: s.type, active: s.active, tab: s.column,
-    icon: LOOK[s.id]?.[0] ?? "tag", hint: LOOK[s.id]?.[1] ?? "", fields: FIELDS[s.id] ?? [],
-  })),
+  statuses: STATUSES.map(toDef),
   quickNotes: ["Send brochure", "Call after salary", "Asked about parking", "Will visit Sunday", "Talk to family first"],
   whatsappOnFollowUp: true,
 };
 
-const KEY = "lp_status_config_v1";
+const KEY = "lp_status_config_v2";
+const OLD_KEY = "lp_status_config_v1";
 const listeners = new Set<() => void>();
 let cache: StatusConfig | null = null;
 
 function read(): StatusConfig {
   if (cache) return cache;
   if (typeof window === "undefined") return DEFAULTS;
-  try { cache = fix({ ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }); } catch { cache = DEFAULTS; }
+  try {
+    const saved = localStorage.getItem(KEY);
+    cache = fix({ ...DEFAULTS, ...JSON.parse(saved ?? "{}") });
+    // statuses saved before the site-visit demo statuses: keep them and add those after "Interested"
+    const old = !saved && localStorage.getItem(OLD_KEY);
+    if (old) {
+      const list: StatusDef[] = JSON.parse(old).statuses ?? cache.statuses;
+      const pack = STATUSES.filter((x) => ["sitevisit", "visitdone", "booked"].includes(x.id) && !list.some((s) => s.id === x.id)).map(toDef);
+      const at = list.findIndex((s) => s.id === "interested") + 1 || list.length;
+      cache = fix({ ...cache, statuses: [...list.slice(0, at), ...pack, ...list.slice(at)] });
+    }
+  } catch { cache = DEFAULTS; }
   return cache!;
 }
 

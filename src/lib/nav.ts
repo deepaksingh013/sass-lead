@@ -1,4 +1,4 @@
-import { AtSign, Mail, Infinity as MetaIcon, AlarmClock, ArrowLeftRight, BarChart3, Building2, CloudUpload, Copy, FileAudio, HeartPulse, Inbox, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, ListChecks, Megaphone, MessageCircle, Mic, Network, PhoneCall, Plug, RefreshCw, ScrollText, Settings, ShieldCheck, Tags, ToggleRight, Upload, UserCog, Users, CalendarClock, type LucideIcon } from "lucide-react";
+import { AtSign, ClipboardList, Mail, Infinity as MetaIcon, AlarmClock, ArrowLeftRight, BarChart3, Building2, CloudUpload, Copy, FileAudio, HeartPulse, Inbox, KeyRound, LayoutDashboard, LayoutGrid, LifeBuoy, ListChecks, Megaphone, MessageCircle, Mic, Network, PhoneCall, Plug, RefreshCw, ScrollText, Settings, ShieldCheck, Tags, ToggleRight, Upload, UserCog, Users, CalendarClock, type LucideIcon } from "lucide-react";
 import type { Role } from "./auth";
 import { NEXT } from "./lead-meta";
 
@@ -73,6 +73,7 @@ export const CLIENT_NAV: NavSection[] = [
     defaultOpen: false,
     items: [
       { label: "Call Statuses", href: "/setup/statuses", icon: Tags, roles: ["admin"] },
+      { label: "Customer Fields", href: "/setup/fields", icon: ClipboardList, roles: ["admin"] },
       { label: "Meta Lead Ads", href: "/setup/lead-sources", icon: MetaIcon, roles: ["admin"] },
       { label: "Roles & Hierarchy", href: "/setup/roles", icon: ShieldCheck, roles: ["admin"] },
       { label: "Email Settings", href: "/setup/email", icon: AtSign, roles: ["admin"] },
@@ -90,6 +91,7 @@ export const SUPER_NAV: NavSection[] = [
     items: [
       { label: "Dashboard", href: "/super", icon: LayoutDashboard },
       { label: "Clients / Tenants", href: "/super/clients", icon: Building2 },
+      { label: "Setup Requests", href: "/super/requests", icon: Inbox },
       { label: "Client Health", href: "/super/health", icon: HeartPulse },
       { label: "Client Features", href: "/super/features", icon: ToggleRight },
       { label: "Manual Upload", href: "/super/manual-upload", icon: CloudUpload },
@@ -174,6 +176,7 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
     items: [
       [61, "Roles & Hierarchy", "/setup/roles"],
       [62, "Call Statuses", "/setup/statuses"],
+      [71, "Customer Fields", "/setup/fields"],
       [69, "Email Settings (company ID / Gmail / Outlook)", "/setup/email"],
       [70, "Email Inbox & Compose", "/email"],
       [64, "Super Admin Dashboard", "/super"],
@@ -181,6 +184,7 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
       [66, "Client Features", "/super/features"],
       [67, "Transcription Engine", "/super/ai"],
       [68, "Client Health", "/super/health"],
+      [72, "Setup Requests (website form)", "/super/requests"],
     ],
   },
 ];

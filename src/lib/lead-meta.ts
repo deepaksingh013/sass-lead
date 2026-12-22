@@ -40,7 +40,7 @@ export function seedFollowUps(leads: { id: string; status: string }[]) {
   for (const l of leads) {
     if (NEXT[l.id]) continue;
     const h = hashOf(l.id);
-    const wants = ["callback", "interested", "holding"].includes(l.status) || (l.status === "pending" && h % 3 === 0);
+    const wants = ["callback", "interested", "holding", "sitevisit", "visitdone"].includes(l.status) || (l.status === "pending" && h % 3 === 0);
     if (!wants) continue;
     const offset = [-6, -3, -2, -1, -1, 0, 0, 0, 0, 0, 1, 1, 2, 3, 5, 7][h % 16];
     const hour = 10 + ((h >> 4) % 9);
