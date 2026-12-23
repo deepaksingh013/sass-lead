@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, findUser } from "@/lib/auth";
 
-const AGENT_ALLOWED = ["/dashboard", "/my-leads", "/follow-ups", "/overdue", "/whatsapp", "/email", "/uploads", "/leads", "/calls", "/screens"];
+const AGENT_ALLOWED = ["/dashboard", "/my-leads", "/follow-ups", "/overdue", "/whatsapp", "/email", "/uploads", "/leads", "/calls", "/screens", "/support"];
 const TL_BLOCKED = ["/setup", "/branches", "/users"];
 
 export function middleware(req: NextRequest) {

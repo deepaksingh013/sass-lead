@@ -1,5 +1,6 @@
 "use client";
 
+import { uiZoom } from "@/lib/ui-zoom";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, XIcon } from "lucide-react";
@@ -259,8 +260,9 @@ export function Floating({ anchor, open, onClose, children, estHeight = 260, con
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open || !rect || typeof document === "undefined") return null;
   const up = rect.bottom + estHeight > window.innerHeight - 8 && rect.top > estHeight;
+  const z = uiZoom();
   return createPortal(
-    <div className={`float ${up ? "up" : ""}`} style={{ position: "fixed", left: rect.left, top: rect.top, width: rect.width, height: rect.height, zIndex: 150, pointerEvents: "none" }}>
+    <div className={`float ${up ? "up" : ""}`} style={{ position: "fixed", left: rect.left / z, top: rect.top / z, width: rect.width / z, height: rect.height / z, zIndex: 150, pointerEvents: "none" }}>
       <div ref={box} style={{ pointerEvents: "auto" }}>{children}</div>
     </div>,
     document.body,

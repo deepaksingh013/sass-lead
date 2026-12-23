@@ -5,6 +5,7 @@ import { Page } from "@/components/shell";
 import { Badge } from "@/components/ui";
 import { Chips } from "@/components/interactive";
 import { NoResults, SearchBox, matches } from "@/components/search";
+import { SessionLog } from "@/components/support-session";
 
 const LOGS: [string, string, string, string, string, "blue" | "amber" | "red" | "gray" | "violet"][] = [
   ["19 Dec, 10:52", "Super Admin", "LeadPilot", "Logged in as Acme Realty admin (support)", "Support", "amber"],
@@ -21,6 +22,7 @@ export default function Audit() {
   const [q, setQ] = useState("");
   return (
     <Page title="Audit Logs" crumb="LeadPilot / Super Admin / Audit">
+      <SessionLog />
       <div className="list-tools"><SearchBox value={q} onChange={setQ} placeholder="Search who, client or action" width={340} /><Chips options={["All", "Support", "Export", "Transfer", "Upload", "Privacy", "Tenant", "Settings"]} value={f} onChange={setF} /></div>
       <div className="card flush">
         <table className="tbl">

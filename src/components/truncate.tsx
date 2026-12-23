@@ -1,5 +1,6 @@
 "use client";
 
+import { uiZoom } from "@/lib/ui-zoom";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -15,7 +16,8 @@ export function Truncate({ text, max = 200, className = "", style, children }: {
     if (!el || el.scrollWidth <= el.clientWidth + 1) return; // fits: no tooltip needed
     const r = el.getBoundingClientRect();
     const below = r.top < 90;
-    setTip({ x: Math.min(r.left, window.innerWidth - 340), y: below ? r.bottom + 6 : r.top - 6, below });
+    const z = uiZoom();
+    setTip({ x: Math.min(r.left, window.innerWidth - 340) / z, y: (below ? r.bottom + 6 : r.top - 6) / z, below });
   };
   return (
     <>

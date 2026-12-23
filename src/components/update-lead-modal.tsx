@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MessageCircleIcon, MicIcon, PhoneIcon, PlayIcon, PlusIcon, Settings2Icon, UserIcon } from "lucide-react";
+import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MessageCircleIcon, MicIcon, PlayIcon, PlusIcon, ChevronDownIcon, Settings2Icon, UserIcon } from "lucide-react";
 import { Avatar } from "./ui";
 import { Modal, Toggle, useToast } from "./interactive";
 import { Select } from "./select";
 import { FieldInput, StatusIcon, StatusPill, prettyDate, useQuickTimes } from "./status-fields";
 import { useStatusConfig } from "@/lib/status-config";
-import { INDIAN_STATES, isPincode, locationOf, saveExtra, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
+import { ADDRESS, INDIAN_STATES, isPincode, sectionsOf, locationOf, saveExtra, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
 import { CustomFieldInput, NewFieldForm } from "./custom-fields";
 import { useUser } from "./shell";
 import { LEAD_EMAILS, type Lead } from "@/lib/data";
@@ -36,6 +36,7 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   const [making, setMaking] = useState(false);
   // the client's own fields that are switched on (Setup → Customer Fields)
   const own = cols.custom.filter((f) => !f.off);
+  const sections = sectionsOf(cols, true);
 
   // ---- customer details (what we have now) ----
   const start = useMemo<LeadDetails>(() => {
@@ -132,30 +133,43 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
       </div>
 
       {tab === "details" ? (
-        <div className="ud-grid" style={{ padding: 0 }}>
-          <Detail label="Name" icon={<UserIcon size={14} />} missing={false} error={badName ? "Enter the customer's name" : ""}>
-            <input className="input" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
-          </Detail>
-          <Detail label="Email" icon={<MailIcon size={14} />} missing={!d.email} error={badEmail ? "Check the email" : ""}>
-            <input className="input" type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value.trim() })} placeholder="name@gmail.com" />
-          </Detail>
-          <Detail label="Pincode" icon={<MapPinIcon size={14} />} missing={!d.pincode} error={badPin ? "Enter a 6-digit pincode" : ""}>
-            <input className="input" inputMode="numeric" value={d.pincode} onChange={(e) => setPincode(e.target.value)} placeholder="400069" />
-          </Detail>
-          <Detail label="State" icon={<MapPinIcon size={14} />} missing={!d.state} hint={autoState && d.state ? "Filled from pincode" : ""}>
-            <Select value={d.state} onChange={(v) => { setD({ ...d, state: v }); setAutoState(false); setStateByHand(true); }} options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} />
-          </Detail>
-          {own.map((f) => (
-            <Detail key={f.id} label={f.label} icon={<ClipboardListIcon size={14} />} missing={!(extra[f.id] ?? "").trim()} required={f.required}>
-              <CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} />
+        <div className="ud-secs">
+          <Sec title="Contact" icon={<UserIcon size={14} />} missing={d.email.trim() ? 0 : 1}>
+            <Detail label="Name" icon={<UserIcon size={14} />} missing={false} error={badName ? "Enter the customer's name" : ""}>
+              <input className="input" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />
             </Detail>
-          ))}
+            <Detail label="Email" icon={<MailIcon size={14} />} missing={!d.email} error={badEmail ? "Check the email" : ""}>
+              <input className="input" type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value.trim() })} placeholder="name@gmail.com" />
+            </Detail>
+          </Sec>
+          {sections.map((sec) => {
+            const isAddr = sec.name === ADDRESS;
+            if (!sec.fields.length && !isAddr) return null;
+            const miss = sec.fields.filter((f) => !(extra[f.id] ?? "").trim()).length + (isAddr ? [d.pincode, d.state].filter((x) => !x.trim()).length : 0);
+            return (
+              <Sec key={sec.name} title={sec.name} icon={isAddr ? <MapPinIcon size={14} /> : <ClipboardListIcon size={14} />} missing={miss}>
+                {sec.fields.map((f) => (
+                  <Detail key={f.id} label={f.label} icon={null} missing={!(extra[f.id] ?? "").trim()} required={f.required}>
+                    <CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} />
+                  </Detail>
+                ))}
+                {isAddr && (<>
+                  <Detail label="Pincode" icon={null} missing={!d.pincode} error={badPin ? "Enter a 6-digit pincode" : ""}>
+                    <input className="input" inputMode="numeric" value={d.pincode} onChange={(e) => setPincode(e.target.value)} placeholder="400069" />
+                  </Detail>
+                  <Detail label="State" icon={null} missing={!d.state} hint={autoState && d.state ? "Filled from pincode" : ""}>
+                    <Select value={d.state} onChange={(v) => { setD({ ...d, state: v }); setAutoState(false); setStateByHand(true); }} options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} />
+                  </Detail>
+                </>)}
+              </Sec>
+            );
+          })}
           {canAddField && (making ? (
-            <div style={{ gridColumn: "1 / -1" }}><NewFieldForm onCancel={() => setMaking(false)} onCreate={(f) => { setMaking(false); toast({ title: `“${f.label}” added for every lead` }); }} /></div>
+            <NewFieldForm onCancel={() => setMaking(false)} onCreate={(f) => { setMaking(false); toast({ title: `“${f.label}” added for every lead`, sub: f.group ? `In ${f.group}` : undefined }); }} />
           ) : (
             <div className="ud-add">
               <button type="button" className="btn sm soft" onClick={() => setMaking(true)}><PlusIcon size={14} /> Add field</button>
-              <span className="xs muted">e.g. City, Course, Company name. It is added for every lead.</span>
+              <span className="xs muted">Put it in a section, e.g. Address › Landmark. Added for every lead.</span>
               {user?.role === "admin" && <Link className="btn sm ghost ml-auto" href="/setup/fields" onClick={onClose}><Settings2Icon size={14} /> Manage fields</Link>}
             </div>
           ))}
@@ -224,13 +238,28 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   );
 }
 
-function Detail({ label, icon, missing, required, error, hint, children }: { label: string; icon: React.ReactNode; missing: boolean; required?: boolean; error?: string; hint?: string; children: React.ReactNode }) {
+function Detail({ label, icon, missing, required, error, hint, children }: { label: string; icon?: React.ReactNode; missing: boolean; required?: boolean; error?: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className={`field ud-field ${missing ? "missing" : ""} ${missing && required ? "need" : ""} ${error ? "bad" : ""}`}>
       <label className="row nowrap" style={{ gap: 5 }}>{icon}{label}{required && <span style={{ color: "var(--red)" }}>*</span>}{missing && <span className={`ud-miss ${required ? "req" : ""}`}>{required ? "Required" : "Missing"}</span>}</label>
       {children}
       {error ? <div className="xs" style={{ color: "var(--red)" }}>{error}</div> : hint ? <div className="xs" style={{ color: "var(--green)" }}>✓ {hint}</div> : null}
     </div>
+  );
+}
+
+/** One section of Customer details (Contact, Address, Requirement…). Click the header to fold it. */
+function Sec({ title, icon, missing, children }: { title: string; icon: React.ReactNode; missing: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className={`ud-sec ${open ? "" : "shut"}`}>
+      <button type="button" className="ud-sec-h" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {icon}<span>{title}</span>
+        {missing > 0 ? <span className="ud-miss">{missing} missing</span> : <CheckCircle2Icon size={13} color="var(--green)" />}
+        <ChevronDownIcon size={15} className="ud-sec-chev" />
+      </button>
+      {open && <div className="ud-grid">{children}</div>}
+    </section>
   );
 }
 

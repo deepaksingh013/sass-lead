@@ -2,103 +2,145 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, EyeIcon, InfinityIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, FolderPlusIcon, InfinityIcon, LockIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Card, Note } from "@/components/ui";
 import { Modal, Toggle, useToast } from "@/components/interactive";
 import { Select } from "@/components/select";
 import { CustomFieldInput, NewFieldForm } from "@/components/custom-fields";
-import { CUSTOM_TYPES, addCustomField, moveCustomField, removeCustomField, updateCustomField, useLeadCols, type CustomField, type CustomFieldType } from "@/lib/lead-fields";
+import {
+  ADDRESS, CUSTOM_TYPES, OTHER, INDIAN_STATES, addSection, moveCustomField, moveSection, removeCustomField, removeSection, renameSection,
+  sectionsOf, updateCustomField, useLeadCols, type CustomField, type CustomFieldType,
+} from "@/lib/lead-fields";
 
-/** Fields every lead has. They can't be changed. */
-const FIXED = ["Name", "Mobile", "Email", "Pincode", "State"];
-
-/** One-tap ideas, so a small company doesn't start from a blank list. */
-const IDEAS: { label: string; type: CustomFieldType; options?: string[] }[] = [
-  { label: "City", type: "text" }, { label: "Address", type: "text" }, { label: "Company name", type: "text" },
-  { label: "Occupation", type: "text" }, { label: "Requirement", type: "text" }, { label: "Alternate mobile", type: "text" },
-];
-
+/**
+ * Setup → Customer Fields. The client builds the "Customer details" form themselves:
+ * sections (Address, Requirement, Loan details…) and the fields inside them (Address › City).
+ */
 export default function CustomerFields() {
   const toast = useToast();
   const lf = useLeadCols();
-  const [adding, setAdding] = useState(false);
+  const sections = sectionsOf(lf);
+  const [adding, setAdding] = useState<string | null>(null);
   const [del, setDel] = useState<CustomField | null>(null);
+  const [newSec, setNewSec] = useState("");
   const [preview, setPreview] = useState<Record<string, string>>({});
-  const list = lf.custom;
-  const ideas = IDEAS.filter((i) => !list.some((f) => f.label.toLowerCase() === i.label.toLowerCase()));
-  // how many Meta form questions are saved into each field
   const metaUse = (id: string) => Object.values(lf.metaMaps).reduce((a, m) => a + Object.values(m).filter((v) => v === id).length, 0);
+  const movable = sections.filter((s) => s.name !== ADDRESS && s.name !== OTHER).map((s) => s.name);
+  const secOptions = sections.map((s) => ({ value: s.name, label: s.name }));
+
+  const createSection = () => {
+    const n = newSec.trim();
+    if (n.length < 2) return;
+    addSection(n); setNewSec(""); setAdding(n);
+    toast({ title: `Section “${n}” added`, sub: "Now add its fields" });
+  };
 
   return (
     <Page title="Customer Fields" crumb="Acme Realty / Setup / Customer Fields"
       actions={<Link className="btn sm" href="/setup/lead-sources"><InfinityIcon size={14} /> Map Meta forms</Link>}>
       <div className="grid cf-grid">
-        <div className="col">
-          <Card title="Your fields" sub="Telecallers fill these in Update lead → Customer details. They also show in All Leads columns, Import and exports." flush>
-            <table className="tbl cf-tbl">
-              <thead><tr><th style={{ width: 54 }}>Order</th><th>Field name</th><th style={{ width: 130 }}>Type</th><th style={{ width: 82 }}>Required</th><th style={{ width: 70 }}>Show</th><th style={{ width: 40 }} /></tr></thead>
-              <tbody>
-                {FIXED.map((n) => (
-                  <tr key={n} className="cf-fixed">
-                    <td><LockIcon size={13} color="#94a3b8" /></td>
-                    <td><b>{n}</b> <span className="xs muted">· every lead has it</span></td>
-                    <td className="small muted">Built-in</td><td /><td /><td />
-                  </tr>
-                ))}
-                {list.map((f, i) => (
-                  <tr key={f.id} style={{ opacity: f.off ? 0.55 : 1 }}>
-                    <td>
-                      <div className="row nowrap" style={{ gap: 2 }}>
-                        <button className="btn xs ghost" aria-label="Move up" disabled={i === 0} onClick={() => moveCustomField(f.id, -1)}><ArrowUpIcon size={13} /></button>
-                        <button className="btn xs ghost" aria-label="Move down" disabled={i === list.length - 1} onClick={() => moveCustomField(f.id, 1)}><ArrowDownIcon size={13} /></button>
-                      </div>
-                    </td>
-                    <td>
-                      <input className="input cf-in" value={f.label} onChange={(e) => updateCustomField(f.id, { label: e.target.value })} aria-label="Field name" />
+        <div className="col" style={{ gap: 12 }}>
+          <Note tone="blue">Build the <b>Customer details</b> form your telecallers fill. Group fields in sections, e.g. <b>Address</b> › House no., City, Pincode, State.</Note>
+
+          {/* fixed contact fields */}
+          <Card flush>
+            <div className="cf-sec-h"><LockIcon size={14} color="#94a3b8" /><b>Contact</b><span className="xs muted">every lead has these</span></div>
+            {["Name", "Mobile", "Email"].map((n) => <Locked key={n} name={n} />)}
+          </Card>
+
+          {sections.map((sec) => {
+            const isAddr = sec.name === ADDRESS, isOther = sec.name === OTHER;
+            if (isOther && !sec.fields.length && adding !== OTHER) return null;
+            const mi = movable.indexOf(sec.name);
+            return (
+              <Card key={sec.name} flush>
+                <div className="cf-sec-h">
+                  {isAddr || isOther ? <b>{sec.name}</b> : (
+                    <input className="input cf-sec-name" defaultValue={sec.name} aria-label="Section name" key={sec.name}
+                      onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== sec.name) { renameSection(sec.name, v); toast({ title: `Renamed to “${v}”` }); } else e.target.value = sec.name; }}
+                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+                  )}
+                  <span className="xs muted">{sec.fields.length + (isAddr ? 2 : 0)} field{sec.fields.length + (isAddr ? 2 : 0) === 1 ? "" : "s"}</span>
+                  {mi >= 0 && (
+                    <span className="row nowrap ml-auto" style={{ gap: 2 }}>
+                      <button className="btn xs ghost" aria-label="Move section up" disabled={mi === 0} onClick={() => moveSection(sec.name, -1)}><ArrowUpIcon size={13} /></button>
+                      <button className="btn xs ghost" aria-label="Move section down" disabled={mi === movable.length - 1} onClick={() => moveSection(sec.name, 1)}><ArrowDownIcon size={13} /></button>
+                      <button className="btn xs ghost" aria-label="Delete section" title="Delete section (its fields move to Other details)" style={{ color: "var(--red)" }}
+                        onClick={() => { removeSection(sec.name); toast({ title: `Section “${sec.name}” removed`, sub: sec.fields.length ? "Its fields moved to Other details" : undefined }); }}><Trash2Icon size={13} /></button>
+                    </span>
+                  )}
+                </div>
+
+                {sec.fields.map((f, i) => (
+                  <div key={f.id} className={`cf-row ${f.off ? "off" : ""}`}>
+                    <span className="cf-ord">
+                      <button className="btn xs ghost" aria-label="Move up" disabled={i === 0} onClick={() => moveCustomField(f.id, -1)}><ArrowUpIcon size={13} /></button>
+                      <button className="btn xs ghost" aria-label="Move down" disabled={i === sec.fields.length - 1} onClick={() => moveCustomField(f.id, 1)}><ArrowDownIcon size={13} /></button>
+                    </span>
+                    <div className="cf-name">
+                      <input className="input" value={f.label} onChange={(e) => updateCustomField(f.id, { label: e.target.value })} aria-label="Field name" />
                       {f.type === "choice" && (
-                        <input className="input cf-in mt4" defaultValue={(f.options ?? []).join(", ")} placeholder="Choices, comma separated"
+                        <input className="input mt4" defaultValue={(f.options ?? []).join(", ")} placeholder="Choices, comma separated"
                           onBlur={(e) => updateCustomField(f.id, { options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) })} aria-label="Choices" />
                       )}
                       {metaUse(f.id) > 0 && <div className="xs muted mt4"><InfinityIcon size={11} style={{ verticalAlign: -1 }} /> Filled from {metaUse(f.id)} Meta form question{metaUse(f.id) > 1 ? "s" : ""}</div>}
-                    </td>
-                    <td><Select value={f.type} onChange={(v) => updateCustomField(f.id, { type: v as CustomFieldType })} options={CUSTOM_TYPES} /></td>
-                    <td><Toggle on={!!f.required} onChange={(v) => updateCustomField(f.id, { required: v })} /></td>
-                    <td><Toggle on={!f.off} onChange={(v) => updateCustomField(f.id, { off: !v })} /></td>
-                    <td><button className="btn xs ghost" aria-label="Delete field" style={{ color: "var(--red)" }} onClick={() => setDel(f)}><Trash2Icon size={14} /></button></td>
-                  </tr>
+                    </div>
+                    <div className="cf-type"><Select value={f.type} ariaLabel="Type" onChange={(v) => updateCustomField(f.id, { type: v as CustomFieldType })} options={CUSTOM_TYPES} /></div>
+                    <div className="cf-move"><Select value={f.group ?? OTHER} ariaLabel="Section" onChange={(v) => { updateCustomField(f.id, { group: v === OTHER ? undefined : v }); toast({ title: `“${f.label}” moved to ${v}` }); }} options={secOptions} /></div>
+                    <label className="cf-tog"><Toggle on={!!f.required} onChange={(v) => updateCustomField(f.id, { required: v })} /><span>Required</span></label>
+                    <label className="cf-tog"><Toggle on={!f.off} onChange={(v) => updateCustomField(f.id, { off: !v })} /><span>Show</span></label>
+                    <button className="btn xs ghost cf-del" aria-label="Delete field" style={{ color: "var(--red)" }} onClick={() => setDel(f)}><Trash2Icon size={14} /></button>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-            <div style={{ padding: 12 }}>
-              {adding ? (
-                <NewFieldForm onCancel={() => setAdding(false)} onCreate={(f) => { setAdding(false); toast({ title: `“${f.label}” added`, sub: "Telecallers see it in Customer details now" }); }} />
-              ) : (
-                <button className="btn sm primary" onClick={() => setAdding(true)}><PlusIcon size={14} /> Add field</button>
-              )}
-              {ideas.length > 0 && (
-                <div className="row mt12" style={{ gap: 6 }}>
-                  <span className="xs muted">Quick add:</span>
-                  {ideas.map((i) => (
-                    <button key={i.label} className="chip" style={{ fontSize: 12 }} onClick={() => { addCustomField(i.label, i.type, i.options); toast({ title: `“${i.label}” added` }); }}>+ {i.label}</button>
-                  ))}
+                {isAddr && <><Locked name="Pincode" /><Locked name="State" note="filled from pincode" /></>}
+                {!sec.fields.length && !isAddr && <div className="small muted" style={{ padding: "10px 14px" }}>No fields yet.</div>}
+
+                <div className="cf-foot">
+                  {adding === sec.name ? (
+                    <NewFieldForm group={isOther ? "" : sec.name} onCancel={() => setAdding(null)}
+                      onCreate={(f) => { setAdding(null); toast({ title: `“${f.label}” added to ${sec.name}` }); }} />
+                  ) : (
+                    <button className="btn sm soft" onClick={() => setAdding(sec.name)}><PlusIcon size={14} /> Add field to {sec.name}</button>
+                  )}
                 </div>
-              )}
-            </div>
-          </Card>
-          <Note tone="blue">Required: the telecaller can&apos;t save an update until it is filled. Show off: the field is hidden from forms, but values already saved are kept.</Note>
+              </Card>
+            );
+          })}
+
+          <div className="cf-newsec">
+            <FolderPlusIcon size={16} color="var(--primary)" />
+            <input className="input" value={newSec} onChange={(e) => setNewSec(e.target.value)} onKeyDown={(e) => e.key === "Enter" && createSection()} placeholder="New section, e.g. Loan details, Family, Course" />
+            <button className="btn sm primary" disabled={newSec.trim().length < 2} onClick={createSection}><PlusIcon size={14} /> Add section</button>
+            {!sections.find((s) => s.name === OTHER)?.fields.length && adding !== OTHER && <button className="btn sm ghost" onClick={() => setAdding(OTHER)}>Field without a section</button>}
+          </div>
+          <div className="xs muted">Required: telecaller can&apos;t save an update until it is filled. Show off: hidden from forms, saved values are kept.</div>
         </div>
 
-        <div className="col" style={{ position: "sticky", top: 12 }}>
+        <div className="col cf-preview">
           <Card title={<span className="row" style={{ gap: 6 }}><EyeIcon size={15} /> Telecaller sees</span>} sub="Update lead → Customer details">
-            <div className="col" style={{ gap: 10 }}>
-              {list.filter((f) => !f.off).map((f) => (
-                <div key={f.id} className="field">
-                  <label>{f.label || "Untitled"} {f.required ? <span style={{ color: "var(--red)" }}>*</span> : <span className="xs muted" style={{ fontWeight: 400 }}>(optional)</span>}</label>
-                  <CustomFieldInput field={f} value={preview[f.id] ?? ""} onChange={(v) => setPreview({ ...preview, [f.id]: v })} />
-                </div>
-              ))}
-              {list.filter((f) => !f.off).length === 0 && <div className="small muted">No fields of your own yet. Name, Mobile, Email, Pincode and State are always there.</div>}
+            <div className="col" style={{ gap: 12 }}>
+              {sectionsOf(lf, true).map((sec) => {
+                const isAddr = sec.name === ADDRESS;
+                if (!sec.fields.length && !isAddr) return null;
+                return (
+                  <div key={sec.name}>
+                    <div className="al-sec-h">{sec.name}</div>
+                    <div className="grid g2" style={{ gap: 8 }}>
+                      {sec.fields.map((f) => (
+                        <div key={f.id} className="field">
+                          <label>{f.label || "Untitled"}{f.required && <span style={{ color: "var(--red)" }}> *</span>}</label>
+                          <CustomFieldInput field={f} value={preview[f.id] ?? ""} onChange={(v) => setPreview({ ...preview, [f.id]: v })} />
+                        </div>
+                      ))}
+                      {isAddr && (<>
+                        <div className="field"><label>Pincode</label><input className="input" placeholder="400069" /></div>
+                        <div className="field"><label>State</label><Select value="" options={[{ value: "", label: "Choose state…" }, ...INDIAN_STATES]} /></div>
+                      </>)}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </Card>
         </div>
@@ -110,5 +152,14 @@ export default function CustomerFields() {
         <div className="small">It goes from Customer details, All Leads columns and Meta form mapping. To keep its data, turn <b>Show</b> off instead.</div>
       </Modal>
     </Page>
+  );
+}
+
+function Locked({ name, note = "built-in" }: { name: string; note?: string }) {
+  return (
+    <div className="cf-row locked">
+      <span className="cf-ord"><LockIcon size={13} color="#94a3b8" /></span>
+      <div className="cf-name"><b className="small">{name}</b> <span className="xs muted">· {note}</span></div>
+    </div>
   );
 }

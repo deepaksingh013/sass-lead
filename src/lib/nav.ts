@@ -68,6 +68,12 @@ export const CLIENT_NAV: NavSection[] = [
     ],
   },
   {
+    title: "Help",
+    items: [
+      { label: "Support Tickets", href: "/support", icon: LifeBuoy, roles: ALL },
+    ],
+  },
+  {
     title: "Settings",
     collapsible: true,
     defaultOpen: false,
@@ -168,6 +174,7 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
       [56, "Team Hierarchy", "/hierarchy"],
       [57, "Users & Lead Transfer", "/users"],
       [59, "Reports", "/reports"],
+      [74, "Support Tickets — raise a ticket", "/support"],
     ],
   },
   {
@@ -185,6 +192,7 @@ export const SCREEN_INDEX: { group: string; color: string; items: [number, strin
       [67, "Transcription Engine", "/super/ai"],
       [68, "Client Health", "/super/health"],
       [72, "Setup Requests (website form)", "/super/requests"],
+      [73, "Support Tickets — Super Admin", "/super/tickets"],
     ],
   },
 ];

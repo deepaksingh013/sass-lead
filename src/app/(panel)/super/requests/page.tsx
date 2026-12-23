@@ -10,15 +10,11 @@ import { Select } from "@/components/select";
 import { NoResults, SearchBox, matches } from "@/components/search";
 import { REQUEST_STATUSES, updateSetupRequest, useSetupRequests, type RequestStatus } from "@/lib/setup-requests";
 import { downloadXlsx } from "@/lib/xlsx";
+import { dateTimeText } from "@/lib/when";
 
 /** demo clock: 20 Dec 2026, 3 PM */
 const NOW = new Date(2026, 11, 20, 15).getTime();
-const when = (iso: string) => {
-  const t = new Date(iso);
-  const day = t.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  const time = t.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
-  return `${day}, ${time}`;
-};
+const when = dateTimeText;
 
 export default function SetupRequests() {
   const toast = useToast();

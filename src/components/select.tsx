@@ -1,5 +1,6 @@
 "use client";
 
+import { uiZoom } from "@/lib/ui-zoom";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
@@ -56,7 +57,8 @@ export function Select({
     if (!r) return;
     const want = Math.min(320, 52 + opts.length * 36);
     const up = r.bottom + want > window.innerHeight - 8 && r.top > want;
-    setPos({ left: r.left, top: up ? r.top - 6 : r.bottom + 6, width: Math.max(r.width, 200), up });
+    const z = uiZoom();
+    setPos({ left: r.left / z, top: (up ? r.top - 6 : r.bottom + 6) / z, width: Math.max(r.width / z, 200), up });
   };
   useLayoutEffect(() => { if (open) place(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -157,7 +159,8 @@ export function MultiSelect({
     const r = trigger.current?.getBoundingClientRect(); if (!r) return;
     const want = Math.min(380, 110 + options.length * 36);
     const up = r.bottom + want > window.innerHeight - 8 && r.top > want;
-    setPos({ left: r.left, top: up ? r.top - 6 : r.bottom + 6, width: Math.max(r.width, 240), up });
+    const z = uiZoom();
+    setPos({ left: r.left / z, top: (up ? r.top - 6 : r.bottom + 6) / z, width: Math.max(r.width / z, 240), up });
   }, [open, options.length]);
   useEffect(() => {
     if (!open) return;

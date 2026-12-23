@@ -34,7 +34,12 @@ export interface CustomField {
   required?: boolean;
   /** hidden from Add lead / Update (old values are kept) */
   off?: boolean;
+  /** section it sits in, e.g. "Address" → shown as Address › City. Empty = "Other details" */
+  group?: string;
 }
+/** Built-in Pincode and State always sit in this section. */
+export const ADDRESS = "Address";
+export const OTHER = "Other details";
 export const CUSTOM_TYPES: { value: CustomFieldType; label: string }[] = [
   { value: "text", label: "Text" }, { value: "number", label: "Number" }, { value: "date", label: "Date" }, { value: "choice", label: "Pick one" },
 ];
@@ -55,24 +60,37 @@ interface Store {
   extra: Record<string, Record<string, string>>;
   /** Meta instant form name → form question → field it is saved into */
   metaMaps: Record<string, Record<string, string>>;
+  /** order of the sections (a section can be empty for a while) */
+  groups: string[];
+  /** order of the table columns (built-in ids and custom field ids); empty = default order */
+  order: string[];
 }
+
+const ADDRESS_FIELDS: CustomField[] = [
+  { id: "cf-house", label: "House / Flat no.", type: "text", group: ADDRESS },
+  { id: "cf-area", label: "Area / Locality", type: "text", group: ADDRESS },
+  { id: "cf-city", label: "City", type: "text", group: ADDRESS },
+];
+const REQ_FIELDS: CustomField[] = [
+  { id: "cf-budget", label: "Budget", type: "text", group: "Requirement" },
+  { id: "cf-ptype", label: "Property type", type: "choice", options: ["1 BHK", "2 BHK", "3 BHK", "Villa", "Plot"], group: "Requirement" },
+  { id: "cf-location", label: "Preferred location", type: "text", group: "Requirement" },
+];
 
 /** extra columns start hidden; turn them on from the Columns button */
 const DEFAULTS: Store = {
   hidden: ["email", "platform", "remarks", "pincode"],
   values: {},
-  custom: [
-    { id: "cf-budget", label: "Budget", type: "text" },
-    { id: "cf-ptype", label: "Property type", type: "choice", options: ["1 BHK", "2 BHK", "3 BHK", "Villa", "Plot"] },
-    { id: "cf-location", label: "Preferred location", type: "text" },
-  ],
+  custom: [...ADDRESS_FIELDS, ...REQ_FIELDS],
   extra: {
-    "ravi-kulkarni": { "cf-budget": "₹85 lakh", "cf-ptype": "2 BHK", "cf-location": "Andheri East" },
+    "ravi-kulkarni": { "cf-budget": "₹85 lakh", "cf-ptype": "2 BHK", "cf-location": "Andheri East", "cf-house": "B-704, Sai Heights", "cf-area": "Wakad", "cf-city": "Pune" },
     "deepak-singh": { "cf-budget": "₹1.1 Cr", "cf-ptype": "3 BHK" }, "nikhil-bose": { "cf-budget": "₹70 lakh" },
   },
   metaMaps: {},
+  groups: [ADDRESS, "Requirement"],
+  order: [],
 };
-const KEY = "lp_lead_cols_v4";
+const KEY = "lp_lead_cols_v5";
 const listeners = new Set<() => void>();
 let cache: Store | null = null;
 
@@ -81,11 +99,38 @@ function read(): Store {
   if (typeof window === "undefined") return DEFAULTS;
   try {
     const saved = localStorage.getItem(KEY);
-    // keep Pincode / State typed in before this version
-    const old = saved ? {} : { values: JSON.parse(localStorage.getItem("lp_lead_cols_v3") ?? "{}").values ?? {} };
-    cache = { ...DEFAULTS, ...old, ...JSON.parse(saved ?? "{}") };
+    const v4 = !saved && localStorage.getItem("lp_lead_cols_v4");
+    if (v4) {
+      // before sections: keep everything, put the demo fields in their sections and add the address parts
+      const o: Store = { ...DEFAULTS, ...JSON.parse(v4) };
+      const known: Record<string, string> = { "cf-budget": "Requirement", "cf-ptype": "Requirement", "cf-location": "Requirement" };
+      const custom = o.custom.map((f) => (f.group || !known[f.id] ? f : { ...f, group: known[f.id] }));
+      cache = { ...o, custom: [...ADDRESS_FIELDS.filter((a) => !custom.some((f) => f.label.toLowerCase() === a.label.toLowerCase())), ...custom], groups: DEFAULTS.groups };
+    } else {
+      // keep Pincode / State typed in before v4
+      const old = saved ? {} : { values: JSON.parse(localStorage.getItem("lp_lead_cols_v3") ?? "{}").values ?? {} };
+      cache = { ...DEFAULTS, ...old, ...JSON.parse(saved ?? "{}") };
+    }
   } catch { cache = DEFAULTS; }
   return cache!;
+}
+/** every column id in the order the table shows them (new fields go to the end, before "Assigned to") */
+export function columnOrder(st: Pick<Store, "custom" | "order">): string[] {
+  const all = [...BUILTIN_COLUMNS.filter((c) => c.id !== "assigned").map((c) => c.id as string), ...st.custom.map((c) => c.id), "assigned"];
+  const kept = (st.order ?? []).filter((id) => all.includes(id));
+  const missing = all.filter((id) => !kept.includes(id));
+  const at = kept.indexOf("assigned");
+  if (at < 0) return [...kept, ...missing];
+  return [...kept.slice(0, at), ...missing.filter((id) => id !== "assigned"), ...kept.slice(at)];
+}
+/** swap a column with its neighbour in the list the person sees */
+export function moveColumn(list: string[], id: string, dir: -1 | 1) {
+  const i = list.indexOf(id); const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const full = columnOrder(read());
+  const a = full.indexOf(list[i]); const b = full.indexOf(list[j]);
+  [full[a], full[b]] = [full[b], full[a]];
+  saveLeadCols({ order: full });
 }
 export function saveLeadCols(patch: Partial<Store>) {
   cache = { ...read(), ...patch };
@@ -93,14 +138,52 @@ export function saveLeadCols(patch: Partial<Store>) {
   listeners.forEach((l) => l());
 }
 /** Make a new field (or return the one with the same name). */
-export function addCustomField(label: string, type: CustomFieldType = "text", options?: string[]): CustomField {
+export function addCustomField(label: string, type: CustomFieldType = "text", options?: string[], group = ""): CustomField {
   const st = read();
   const name = label.trim();
-  const same = st.custom.find((f) => f.label.toLowerCase() === name.toLowerCase());
+  const g = group.trim();
+  const same = st.custom.find((f) => f.label.toLowerCase() === name.toLowerCase() && (f.group ?? "") === g);
   if (same) return same;
-  const f: CustomField = { id: `cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label: name, type, options: type === "choice" ? options ?? [] : undefined };
-  saveLeadCols({ custom: [...st.custom, f] });
+  const f: CustomField = { id: `cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label: name, type, options: type === "choice" ? options ?? [] : undefined, group: g || undefined };
+  saveLeadCols({ custom: [...st.custom, f], groups: g && !st.groups.includes(g) ? [...st.groups, g] : st.groups });
   return f;
+}
+
+/* ---- sections (Address › City, Requirement › Budget…) ---- */
+export interface Section { name: string; fields: CustomField[] }
+/** Sections in order: Address first, then the client's, then fields with no section. */
+export function sectionsOf(st: Pick<Store, "custom" | "groups">, onlyShown = false): Section[] {
+  const list = onlyShown ? st.custom.filter((f) => !f.off) : st.custom;
+  const names = [ADDRESS, ...st.groups.filter((g) => g !== ADDRESS)];
+  list.forEach((f) => { if (f.group && !names.includes(f.group)) names.push(f.group); });
+  return [...names.map((name) => ({ name, fields: list.filter((f) => f.group === name) })), { name: OTHER, fields: list.filter((f) => !f.group) }];
+}
+/** "Address › City" */
+export const fullLabel = (f: CustomField) => (f.group ? `${f.group} › ${f.label}` : f.label);
+export function addSection(name: string) {
+  const st = read();
+  const n = name.trim();
+  if (!n || n === OTHER || st.groups.some((g) => g.toLowerCase() === n.toLowerCase())) return;
+  saveLeadCols({ groups: [...st.groups, n] });
+}
+export function renameSection(from: string, to: string) {
+  const st = read();
+  const n = to.trim();
+  if (!n || from === ADDRESS || st.groups.some((g) => g !== from && g.toLowerCase() === n.toLowerCase())) return;
+  saveLeadCols({ groups: st.groups.map((g) => (g === from ? n : g)), custom: st.custom.map((f) => (f.group === from ? { ...f, group: n } : f)) });
+}
+/** Remove a section; its fields move to "Other details" (nothing is lost). */
+export function removeSection(name: string) {
+  const st = read();
+  if (name === ADDRESS) return;
+  saveLeadCols({ groups: st.groups.filter((g) => g !== name), custom: st.custom.map((f) => (f.group === name ? { ...f, group: undefined } : f)) });
+}
+export function moveSection(name: string, dir: -1 | 1) {
+  const list = [...read().groups.filter((g) => g !== ADDRESS)];
+  const i = list.indexOf(name), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  saveLeadCols({ groups: [ADDRESS, ...list] });
 }
 export function removeCustomField(id: string) {
   const st = read();
@@ -111,12 +194,14 @@ export function updateCustomField(id: string, patch: Partial<CustomField>) {
   const st = read();
   saveLeadCols({ custom: st.custom.map((f) => (f.id === id ? { ...f, ...patch, options: (patch.type ?? f.type) === "choice" ? patch.options ?? f.options ?? [] : undefined } : f)) });
 }
-/** Move a field up (-1) or down (+1) in every form. */
+/** Move a field up (-1) or down (+1) inside its section. */
 export function moveCustomField(id: string, dir: -1 | 1) {
   const list = [...read().custom];
   const i = list.findIndex((f) => f.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return;
+  if (i < 0) return;
+  let j = i + dir;
+  while (j >= 0 && j < list.length && (list[j].group ?? "") !== (list[i].group ?? "")) j += dir;
+  if (j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j], list[i]];
   saveLeadCols({ custom: list });
 }

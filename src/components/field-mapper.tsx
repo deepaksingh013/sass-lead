@@ -50,7 +50,7 @@ export function FieldMapper({ rows, sourceLabel = "File column", value, onChange
   const [making, setMaking] = useState<string | null>(null);
   const options = [
     ...TARGETS.map((t) => ({ value: t.value, label: t.label })),
-    ...custom.map((f) => ({ value: f.id, label: f.label, sub: "Your field" })),
+    ...custom.map((f) => ({ value: f.id, label: f.label, sub: f.group ?? "Your field" })),
     { value: NEW, label: "+ New field…", sub: "Make a field for this column" },
     { value: SKIP, label: "Don't import", sub: "Skip this column" },
   ];

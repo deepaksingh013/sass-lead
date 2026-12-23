@@ -5,22 +5,32 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { DemoUser } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/auth";
-import { Bell, Building2, Check, ChevronDown, ChevronRight, LayoutGrid, LogOut, Mail, Search } from "lucide-react";
-import { CLIENT_NAV, SUPER_NAV, visible } from "@/lib/nav";
+import { Bell, Menu, Building2, Check, ChevronDown, ChevronRight, LayoutGrid, LifeBuoy, LogOut, Mail, Search } from "lucide-react";
+import { CLIENT_NAV, SUPER_NAV, visible, type NavItem } from "@/lib/nav";
+import { MY_COMPANY, newForClient, useTickets } from "@/lib/tickets";
+import { MY_CLIENT_ID, canOpen, useClients } from "@/lib/clients";
+import { useSetupRequests } from "@/lib/setup-requests";
+import { ImpCtx, type Imp } from "./imp";
+import { SupportBanner, backToSuperAdmin } from "./support-session";
 import { CommandSearch } from "./command-search";
 import { LeadViewProvider } from "./lead-view";
 
 const UserCtx = createContext<DemoUser | null>(null);
 export const useUser = () => useContext(UserCtx);
 
-export function Shell({ user, children }: { user: DemoUser; children: ReactNode }) {
+export function Shell({ user, imp = null, children }: { user: DemoUser; imp?: Imp | null; children: ReactNode }) {
+  // phones / tablets: the sidebar slides in from the ☰ button
+  const [navOpen, setNavOpen] = useState(false);
+  const path = usePathname();
+  useEffect(() => setNavOpen(false), [path]);
   return (
-    <UserCtx.Provider value={user}>
-      <div className="shell">
-        <Sidebar user={user} />
-        <LeadViewProvider><div className="main"><TopBar user={user} />{children}</div></LeadViewProvider>
+    <ImpCtx.Provider value={imp}><UserCtx.Provider value={user}>
+      <div className={`shell ${navOpen ? "nav-open" : ""}`}>
+        <Sidebar user={user} imp={imp} />
+        {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
+        <LeadViewProvider><div className="main">{imp && <SupportBanner imp={imp} />}<TopBar user={user} imp={imp} onMenu={() => setNavOpen(true)} />{children}</div></LeadViewProvider>
       </div>
-    </UserCtx.Provider>
+    </UserCtx.Provider></ImpCtx.Provider>
   );
 }
 
@@ -33,11 +43,24 @@ function isActive(path: string, href: string, all: string[]) {
 
 const NAV_KEY = "lp_nav_folded_v1";
 
-function Sidebar({ user }: { user: DemoUser }) {
+function Sidebar({ user, imp }: { user: DemoUser; imp: Imp | null }) {
   const path = usePathname();
   const isSuper = user.role === "super";
+  // live counts: tickets that need the Super Admin, or new support replies for this user
+  const tickets = useTickets();
+  const requests = useSetupRequests();
+  const clientList = useClients();
+  const live: Record<string, Pick<NavItem, "count" | "tone">> = isSuper
+    ? {
+        "/super/tickets": { count: tickets.filter((t) => t.status === "Open").length, tone: "red" },
+        "/super/requests": { count: requests.filter((r) => r.status === "New").length, tone: "blue" },
+        "/super/health": { count: clientList.filter((c) => c.health < 50).length, tone: "amber" },
+      }
+    : { "/support": { count: tickets.filter((t) => t.client === MY_COMPANY && t.by.email === user.email && newForClient(t)).length, tone: "blue" } };
+  // the client only sees what Super Admin turned on for them
+  const myClient = clientList.find((c) => c.id === (imp?.clientId ?? MY_CLIENT_ID));
   const sections = (isSuper ? SUPER_NAV : CLIENT_NAV)
-    .map((s) => ({ ...s, items: isSuper ? s.items : s.items.filter((i) => visible(i, user.role)) }))
+    .map((s) => ({ ...s, items: (isSuper ? s.items : s.items.filter((i) => visible(i, user.role) && canOpen(myClient, i.href))).map((i) => (live[i.href] ? { ...i, ...live[i.href] } : i)) }))
     .filter((s) => s.items.length);
   const allHrefs = sections.flatMap((s) => s.items.map((i) => i.href));
   // folded sections are remembered; the section of the open page always unfolds
@@ -76,7 +99,7 @@ function Sidebar({ user }: { user: DemoUser }) {
         })}
       </nav>
       <div className="side-foot">
-        {isSuper ? (<><b>Platform owner</b><span className="muted">128 clients · 3,412 users</span></>) : (<><b>Acme Realty Pvt Ltd</b><span className="muted">Growth plan · 42/50 users</span></>)}
+        {isSuper ? (<><b>Platform owner</b><span className="muted">{clientList.length} clients · {clientList.filter((c) => c.status === "Active").length} active</span></>) : (<><b>{myClient?.name ?? "Acme Realty Pvt Ltd"}</b><span className="muted">{myClient ? `${myClient.plan} plan · ${myClient.users.replace(" / ", "/")} users` : "Growth plan · 42/50 users"}</span></>)}
       </div>
     </aside>
   );
@@ -108,8 +131,9 @@ const NOTIFS: { title: string; sub: string; time: string; href: string; unread?:
 ];
 
 /** Fixed top bar: only global things (search, branch, language, notifications, profile). Page buttons live in each page's header. */
-function TopBar({ user }: { user: DemoUser }) {
+function TopBar({ user, imp, onMenu }: { user: DemoUser; imp: Imp | null; onMenu: () => void }) {
   const router = useRouter();
+  const path = usePathname();
   const isSuper = user.role === "super";
   const [searchOpen, setSearchOpen] = useState(false);
   const [open, setOpen] = useState<null | "branch" | "notif" | "user">(null);
@@ -137,6 +161,7 @@ function TopBar({ user }: { user: DemoUser }) {
   return (
     <header className="topbar">
       {open && <div className="topbar-scrim" onClick={() => setOpen(null)} />}
+      <button className="topbar-icon mob-menu" aria-label="Open menu" onClick={onMenu}><Menu size={18} /></button>
       <button className="search topbar-search" onClick={() => setSearchOpen(true)} aria-label="Search">
         <Search size={16} />
         <span className="topbar-search-ph">{isSuper ? "Search clients or pages…" : "Search leads, phone, pages…"}</span>
@@ -194,8 +219,11 @@ function TopBar({ user }: { user: DemoUser }) {
             <div style={{ padding: "8px 10px 10px", borderBottom: "1px solid var(--line)", marginBottom: 4 }}>
               <b className="small" style={{ display: "block" }}>{user.name}</b><span className="xs muted">{user.email}</span>
             </div>
+            {imp && <button onClick={() => backToSuperAdmin(imp)} style={{ color: "var(--primary)" }}><LogOut size={14} /> Back to Super Admin</button>}
             <button onClick={() => { setOpen(null); router.push("/screens"); }}><LayoutGrid size={14} /> All screens index</button>
             {!isSuper && <button onClick={() => { setOpen(null); router.push("/email"); }}><Mail size={14} /> My email settings</button>}
+            {!isSuper && <button onClick={() => { setOpen(null); router.push(`/support?new=1&from=${encodeURIComponent(path)}`); }}><LifeBuoy size={14} /> Report a problem</button>}
+            {isSuper && <button onClick={() => { setOpen(null); router.push("/super/tickets"); }}><LifeBuoy size={14} /> Support tickets</button>}
             <button onClick={logout} style={{ color: "var(--red)" }}><LogOut size={14} /> Sign out</button>
           </div>
         )}

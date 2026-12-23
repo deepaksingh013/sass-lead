@@ -1,7 +1,8 @@
 "use client";
 
+import { uiZoom } from "@/lib/ui-zoom";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClockIcon, ArrowDownIcon, ArrowLeftRightIcon, ArrowUpIcon, CalendarClockIcon, CheckIcon, ChevronDownIcon, CircleDotIcon, Columns3Icon, CopyIcon,
   DownloadIcon, EyeIcon, FilterXIcon, InboxIcon, LockIcon, MailIcon, MessageCircleIcon, PlayIcon, PlusIcon, RowsIcon, SlidersHorizontalIcon,
@@ -10,7 +11,7 @@ import {
 import { Page, useUser } from "@/components/shell";
 import { Floating, Menu, useSelection, useToast } from "@/components/interactive";
 import { useTeam } from "@/lib/team";
-import { BUILTIN_COLUMNS, locationOf, saveLeadCols, useLeadCols } from "@/lib/lead-fields";
+import { BUILTIN_COLUMNS, columnOrder, locationOf, moveColumn, saveLeadCols, useLeadCols } from "@/lib/lead-fields";
 import { saveStatusConfig, tabStatuses, useStatusConfig, isFixedStatus } from "@/lib/status-config";
 import { StatusPill } from "@/components/status-fields";
 import { addImportedLeads, useImportedLeads } from "@/lib/imported-leads";
@@ -96,6 +97,10 @@ export default function AllLeads({ open, status: startStatus }: { open?: string;
     flash([r.id]); toast({ title: `${det?.name || r.name} updated`, sub: st === r.status ? "Details saved" : `Status → ${STATUSES.find((x) => x.id === st)?.name ?? st}` });
   } });
   const show = (id: string) => !lf.hidden.includes(id);
+  // every column this person can have, in the saved order (agents have no "Assigned to")
+  const colIds = columnOrder(lf).filter((id) => !(isAgent && id === "assigned"));
+  const colLabel = (id: string) => BUILTIN_COLUMNS.find((c) => c.id === id)?.label ?? lf.custom.find((c) => c.id === id)?.label ?? id;
+  const shownCols = colIds.filter(show);
   const [colsOpen, setColsOpen] = useState(false);
   const colsBtn = useRef<HTMLButtonElement>(null);
   const [q, setQ] = useState("");
@@ -168,7 +173,8 @@ export default function AllLeads({ open, status: startStatus }: { open?: string;
       const el = scrollBox.current; if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
       const pager = (el.nextElementSibling as HTMLElement | null)?.offsetHeight ?? 52;
-      setBoxH(Math.max(300, Math.floor(window.innerHeight - top - pager - 18)));
+      // screen pixels → panel pixels (the panel is zoomed out on laptops)
+      setBoxH(Math.max(300, Math.floor((window.innerHeight - top - 18) / uiZoom() - pager)));
     };
     fit();
     window.addEventListener("resize", fit);
@@ -240,16 +246,29 @@ export default function AllLeads({ open, status: startStatus }: { open?: string;
           </div>
         )}
         <Floating anchor={colsBtn} open={colsOpen} onClose={() => setColsOpen(false)} estHeight={460}>
-          <div className="popover" style={{ right: 0, top: "100%", width: 260, maxHeight: 440, overflowY: "auto" }}>
-            <b className="small">Show columns</b>
-            <div className="xs muted" style={{ marginBottom: 6 }}>Lead name and actions always show</div>
-            {BUILTIN_COLUMNS.filter((c) => !(isAgent && c.id === "assigned")).map((c) => (
-              <label key={c.id} className="lv-colopt"><input type="checkbox" className="cb" checked={show(c.id)} onChange={() => saveLeadCols({ hidden: show(c.id) ? [...lf.hidden, c.id] : lf.hidden.filter((x) => x !== c.id) })} /> {c.label}</label>
-            ))}
-            {lf.custom.length > 0 && <div className="xs muted b" style={{ margin: "8px 0 2px" }}>Your own fields</div>}
-            {lf.custom.map((c) => (
-              <label key={c.id} className="lv-colopt"><input type="checkbox" className="cb" checked={show(c.id)} onChange={() => saveLeadCols({ hidden: show(c.id) ? [...lf.hidden, c.id] : lf.hidden.filter((x) => x !== c.id) })} /> {c.label}</label>
-            ))}
+          <div className="popover" style={{ right: 0, top: "100%", width: 290, maxHeight: 460, overflowY: "auto" }}>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <b className="small">Columns</b>
+              {lf.order.length > 0 && <button className="lv-bulk-link xs" style={{ color: "var(--primary)" }} onClick={() => saveLeadCols({ order: [] })}>Reset order</button>}
+            </div>
+            <div className="xs muted" style={{ marginBottom: 8 }}>Tick the columns to show and use the arrows to change the order. <b>Lead</b> and <b>Actions</b> are fixed.</div>
+            <div className="lv-taborder">
+              <div className="lv-to-row fixed"><LockIcon size={13} /> <span style={{ flex: 1 }}>Lead name</span><span className="xs muted">fixed</span></div>
+              {colIds.map((id, i) => {
+                const own = lf.custom.some((c) => c.id === id);
+                return (
+                  <div key={id} className="lv-to-row">
+                    <input type="checkbox" className="cb" checked={show(id)} aria-label={`Show ${colLabel(id)}`} onChange={() => saveLeadCols({ hidden: show(id) ? [...lf.hidden, id] : lf.hidden.filter((x) => x !== id) })} />
+                    <span style={{ flex: 1, minWidth: 0, opacity: show(id) ? 1 : 0.5 }}>{colLabel(id)}{own && <span className="lv-own">own</span>}</span>
+                    <span className="row nowrap" style={{ gap: 2 }}>
+                      <button className="lv-to-btn" aria-label={`Move ${colLabel(id)} left`} title="Move left" disabled={i === 0} onClick={() => moveColumn(colIds, id, -1)}><ArrowUpIcon size={13} /></button>
+                      <button className="lv-to-btn" aria-label={`Move ${colLabel(id)} right`} title="Move right" disabled={i === colIds.length - 1} onClick={() => moveColumn(colIds, id, 1)}><ArrowDownIcon size={13} /></button>
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="lv-to-row fixed"><LockIcon size={13} /> <span style={{ flex: 1 }}>Actions</span><span className="xs muted">fixed</span></div>
+            </div>
             <div className="xs muted" style={{ marginTop: 8 }}>Make your own field from <b>Add lead</b> or <b>Import</b>.</div>
           </div>
         </Floating>
@@ -323,46 +342,61 @@ export default function AllLeads({ open, status: startStatus }: { open?: string;
               <tr>
                 {!isAgent && <th className="lv-sl0" style={{ width: 36 }}><input type="checkbox" className="cb" aria-label="Select all on this page" checked={pageRows.every((r) => sel.has(r.id))} onChange={(e) => sel.setAll(pageRows.map((r) => r.id), e.target.checked)} /></th>}
                 <th className="lv-sl1">Lead</th>
-                {show("mobile") && <th>Mobile</th>}{show("email") && <th>Email</th>}{show("status") && <th>Status</th>}{show("campaign") && <th>Campaign</th>}{show("platform") && <th>Platform</th>}
-                {show("added") && <th>Added on</th>}{show("pincode") && <th>Pincode</th>}{show("state") && <th>State</th>}{show("followup") && <th>Next follow-up</th>}{show("remarks") && <th>Last remark</th>}{show("recording") && <th>Recording</th>}
-                {lf.custom.filter((c) => show(c.id)).map((c) => <th key={c.id}>{c.label}</th>)}
-                {!isAgent && show("assigned") && <th>Assigned to</th>}<th className="lv-sr" style={{ textAlign: "right" }}>Actions</th>
+                {shownCols.map((id) => <th key={id}>{colLabel(id)}</th>)}
+                <th className="lv-sr" style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {pageRows.map((r) => {
                 const nx = NEXT[r.id];
                 const email = LEAD_EMAILS[r.id];
-                return (
-                  <tr key={r.id} className={highlight.includes(r.id) ? "hl" : sel.has(r.id) ? "sel" : ""}>
-                    {!isAgent && <td className="lv-sl0"><input type="checkbox" className="cb" aria-label={`Select ${r.name}`} checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} /></td>}
-                    <td className="lv-sl1">
-                      <button type="button" className="b lv-name lv-namebtn" onClick={() => peek(r)} title="View lead"><Truncate text={r.name} max={190} /></button>
-                    </td>
-                    {show("mobile") && <td className="lv-mobile">+91 {r.mobile}</td>}
-                    {show("email") && <td className="small">{email ? <Truncate text={email} max={180} /> : <span className="faint">—</span>}</td>}
-                    {show("status") && <td><StatusPill id={r.status} /></td>}
-                    {show("campaign") && <td className="small"><Truncate text={r.campaign} max={170} style={{ color: r.campaign.startsWith("→") ? "var(--green)" : undefined }} /></td>}
-                    {show("platform") && <td className="small">{platformOf(r)}</td>}
-                    {show("added") && <td className="lv-date">{addedOf(r.id).at}</td>}
-                    {show("pincode") && <td className="lv-mobile">{locationOf(lf, r.id).pincode || <span className="faint">—</span>}</td>}
-                    {show("state") && <td className="small nowrap">{locationOf(lf, r.id).state || <span className="faint">—</span>}</td>}
-                    {show("followup") && <td>
+                const cell = (id: string) => {
+                  switch (id) {
+                      case "mobile": return (
+                        <td className="lv-mobile">+91 {r.mobile}</td>
+                      );
+                      case "email": return (
+                        <td className="small">{email ? <Truncate text={email} max={180} /> : <span className="faint">—</span>}</td>
+                      );
+                      case "status": return (
+                        <td><StatusPill id={r.status} /></td>
+                      );
+                      case "campaign": return (
+                        <td className="small"><Truncate text={r.campaign} max={170} style={{ color: r.campaign.startsWith("→") ? "var(--green)" : undefined }} /></td>
+                      );
+                      case "platform": return (
+                        <td className="small">{platformOf(r)}</td>
+                      );
+                      case "added": return (
+                        <td className="lv-date">{addedOf(r.id).at}</td>
+                      );
+                      case "pincode": return (
+                        <td className="lv-mobile">{locationOf(lf, r.id).pincode || <span className="faint">—</span>}</td>
+                      );
+                      case "state": return (
+                        <td className="small nowrap">{locationOf(lf, r.id).state || <span className="faint">—</span>}</td>
+                      );
+                      case "followup": return (
+                        <td>
                       {nx ? (
                         <span className={`lv-when ${nx.overdue ? "late" : nx.today ? "today" : ""}`}>
                           {nx.overdue ? <AlarmClockIcon size={13} /> : <CalendarClockIcon size={13} />}{nx.when}
                         </span>
                       ) : <span className="faint small">—</span>}
-                    </td>}
-                    {show("remarks") && <td className="small"><Truncate text={remarkOf(r)} max={220} /></td>}
-                    {show("recording") && <td>
+                    </td>
+                      );
+                      case "remarks": return (
+                        <td className="small"><Truncate text={remarkOf(r)} max={220} /></td>
+                      );
+                      case "recording": return (
+                        <td>
                       {r.recordings > 0
                         ? <button className="lv-rec" title="Play recording and see transcript" onClick={() => { setActive(r); setModal("transcript"); }}><PlayIcon size={12} /> {r.recordings} {r.recordings > 1 ? "calls" : "call"}</button>
                         : <span className="faint small">No recording</span>}
-                    </td>}
-                    {lf.custom.filter((c) => show(c.id)).map((c) => <td key={c.id} className="small">{lf.extra[r.id]?.[c.id] ? <Truncate text={lf.extra[r.id][c.id]} max={180} /> : <span className="faint">—</span>}</td>)}
-                    {!isAgent && show("assigned") && (
-                      <td style={{ position: "relative" }} ref={assignOne === r.id ? assignCell : undefined}>
+                    </td>
+                      );
+                      case "assigned": return (
+                        <td style={{ position: "relative" }} ref={assignOne === r.id ? assignCell : undefined}>
                         {r.owner ? (
                           <button className="lv-owner" onClick={() => setAssignOne(assignOne === r.id ? null : r.id)} title="Change"><Truncate text={r.owner} max={130} /> <ChevronDownIcon size={12} /></button>
                         ) : (
@@ -370,7 +404,17 @@ export default function AllLeads({ open, status: startStatus }: { open?: string;
                         )}
                         {assignOne === r.id && <Floating anchor={assignCell} open onClose={() => setAssignOne(null)} estHeight={330}><AssignOnePopover lead={r} onClose={() => setAssignOne(null)} onDone={(to) => doAssignOne(r, to)} /></Floating>}
                       </td>
-                    )}
+                      );
+                    default: return <td className="small">{lf.extra[r.id]?.[id] ? <Truncate text={lf.extra[r.id][id]} max={180} /> : <span className="faint">—</span>}</td>;
+                  }
+                };
+                return (
+                  <tr key={r.id} className={highlight.includes(r.id) ? "hl" : sel.has(r.id) ? "sel" : ""}>
+                    {!isAgent && <td className="lv-sl0"><input type="checkbox" className="cb" aria-label={`Select ${r.name}`} checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} /></td>}
+                    <td className="lv-sl1">
+                      <button type="button" className="b lv-name lv-namebtn" onClick={() => peek(r)} title="View lead"><Truncate text={r.name} max={190} /></button>
+                    </td>
+                    {shownCols.map((id) => <Fragment key={id}>{cell(id)}</Fragment>)}
                     <td className="lv-sr">
                       <div className="row nowrap" style={{ gap: 4, justifyContent: "flex-end" }}>
                         <Link className="lv-icon wa" title="WhatsApp" aria-label="WhatsApp" href="/whatsapp"><MessageCircleIcon size={15} /></Link>

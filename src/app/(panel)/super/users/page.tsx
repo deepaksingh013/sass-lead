@@ -5,6 +5,9 @@ import { Page } from "@/components/shell";
 import { Avatar, Badge } from "@/components/ui";
 import { useToast } from "@/components/interactive";
 import { SearchBox } from "@/components/search";
+import { Select } from "@/components/select";
+import Link from "next/link";
+import { useClients } from "@/lib/clients";
 
 const U: [string, string, string, string, string][] = [
   ["Rahul Kapoor", "admin@acmerealty.in", "Acme Realty Pvt Ltd", "Admin", "Now"], ["Amit Verma", "amit@acmerealty.in", "Acme Realty Pvt Ltd", "Team Leader", "5 min ago"],
@@ -16,14 +19,30 @@ const U: [string, string, string, string, string][] = [
 export default function GlobalUsers() {
   const toast = useToast();
   const [q, setQ] = useState("");
+  const clients = useClients();
+  const [client, setClient] = useState("All");
+  const [role, setRole] = useState("All");
+  // every client's admin from the client list, plus the demo users
+  const all: [string, string, string, string, string][] = [
+    ...U,
+    ...clients.filter((c) => c.admin.email && !U.some((u) => u[1] === c.admin.email)).map((c) => [c.admin.name, c.admin.email, c.name, "Admin", c.active === "—" ? "Not logged in yet" : c.active] as [string, string, string, string, string]),
+  ];
+  const roles = [...new Set(all.map((u) => u[3]))];
+  const rows = all.filter((u) => (client === "All" || u[2] === client) && (role === "All" || u[3] === role) && u.join(" ").toLowerCase().includes(q.toLowerCase()));
+  const idOf = (name: string) => clients.find((c) => c.name === name)?.id;
   return (
     <Page title="Global Users" crumb="LeadPilot / Super Admin / Users">
-      <SearchBox value={q} onChange={setQ} placeholder="Search by name, email or client" width={360} />
+      <div className="list-tools">
+        <SearchBox value={q} onChange={setQ} placeholder="Search by name, email or client" width={320} />
+        <Select label="Client" value={client} onChange={setClient} options={["All", ...clients.map((c) => c.name)]} />
+        <Select label="Role" value={role} onChange={setRole} options={["All", ...roles]} />
+        <span className="muted small ml-auto">{rows.length} users</span>
+      </div>
       <div className="card flush">
         <table className="tbl">
           <thead><tr><th>User</th><th>Client</th><th>Role</th><th>Last active</th><th>2FA</th><th /></tr></thead>
-          <tbody>{U.filter((u) => u.join(" ").toLowerCase().includes(q.toLowerCase())).map(([n, e, c, r, l], i) => (
-            <tr key={e}><td><div className="row nowrap"><Avatar name={n} size="sm" /><div><b>{n}</b><div className="sub">{e}</div></div></div></td><td>{c}</td><td>{r}</td><td>{l}</td><td>{i % 3 ? <Badge tone="green">On</Badge> : <Badge tone="gray">Off</Badge>}</td>
+          <tbody>{rows.map(([n, e, c, r, l], i) => (
+            <tr key={e}><td><div className="row nowrap"><Avatar name={n} size="sm" /><div><b>{n}</b><div className="sub">{e}</div></div></div></td><td>{idOf(c) ? <Link className="link" href={`/super/clients/${idOf(c)}`}>{c}</Link> : c}</td><td>{r}</td><td>{l}</td><td>{i % 3 ? <Badge tone="green">On</Badge> : <Badge tone="gray">Off</Badge>}</td>
               <td><div className="row nowrap"><button className="btn xs" onClick={() => toast({ title: `Password reset link sent to ${e}` })}>Reset password</button><button className="btn xs" onClick={() => toast({ title: `${n} signed out of all devices` })}>Force logout</button></div></td></tr>
           ))}</tbody>
         </table>

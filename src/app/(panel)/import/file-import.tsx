@@ -284,7 +284,7 @@ export function FileImport() {
                         <Select value={making === i ? NEW : v} onChange={(x) => (x === NEW ? setMaking(i) : (setMap({ ...map, [i]: x }), setMaking(null)))}
                           options={[
                             ...TARGETS.filter((t) => t.value !== "campaign").map((t) => ({ value: t.value, label: t.label, sub: t.value === "mobile" ? "needed" : undefined })),
-                            ...lf.custom.map((f) => ({ value: f.id, label: f.label, sub: "your field" })),
+                            ...lf.custom.map((f) => ({ value: f.id, label: f.label, sub: f.group ?? "your field" })),
                             { value: NEW, label: "+ New field…", sub: "make your own" },
                             { value: SKIP, label: "Don't import", sub: "leave this column out" },
                           ]} />

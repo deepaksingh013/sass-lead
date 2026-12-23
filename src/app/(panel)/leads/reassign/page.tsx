@@ -1,5 +1,6 @@
 "use client";
 
+import { uiZoom } from "@/lib/ui-zoom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightIcon, CheckIcon, FilterXIcon, HistoryIcon, InboxIcon, RefreshCwIcon, UserXIcon, XIcon } from "lucide-react";
 import { Page } from "@/components/shell";
@@ -32,7 +33,7 @@ export default function Reassign() {
   const panel = useRef<HTMLElement>(null);
   const [panelH, setPanelH] = useState<number>();
   useEffect(() => {
-    const fit = () => { const el = panel.current; if (el && innerWidth > 1150) setPanelH(Math.max(360, innerHeight - el.getBoundingClientRect().top - 12)); else setPanelH(undefined); };
+    const fit = () => { const el = panel.current; if (el && innerWidth > 1150) setPanelH(Math.max(360, (innerHeight - el.getBoundingClientRect().top - 12) / uiZoom())); else setPanelH(undefined); };
     fit(); addEventListener("scroll", fit, { passive: true }); addEventListener("resize", fit);
     return () => { removeEventListener("scroll", fit); removeEventListener("resize", fit); };
   }, []);
