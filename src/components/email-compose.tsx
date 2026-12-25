@@ -13,8 +13,8 @@ import { Select } from "@/components/select";
 
 /** One-line "From:" shown in compose & settings. */
 export function FromLine({ from }: { from: SendFrom }) {
-  const tone = from.via === "personal" ? "#16a34a" : from.via === "domain" ? "var(--primary)" : from.via === "fallback" ? "#b45309" : "var(--red)";
-  const label = from.via === "personal" ? (from.provider === "google" ? "Your Gmail" : "Your Outlook") : from.via === "domain" ? "Company ID" : from.via === "fallback" ? "LeadPilot fallback" : "Cannot send";
+  const tone = from.via === "personal" ? "#16a34a" : from.via === "domain" ? "var(--primary)" : "var(--red)";
+  const label = from.via === "personal" ? (from.provider === "google" ? "Your Gmail" : "Your Outlook") : from.via === "domain" ? "Company ID" : "Cannot send";
   return (
     <div className="row" style={{ gap: 8, padding: "8px 12px", borderRadius: 10, background: "#f8fafc", border: "1px solid var(--line)" }}>
       <span className="xs muted b">FROM</span>

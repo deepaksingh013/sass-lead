@@ -90,7 +90,7 @@ export function Hero() {
 
       <div className="lx-wrap lx-hero-stage">
         <div className="lx-hero-shot">
-          <Browser shot={shot("dashboard", "LeadPilot dashboard: KPIs, leads by campaign, status share, follow-ups and today's work")} eager />
+          <Browser shot={shot("dashboard", "LeadPilot dashboard: totals, completion rate, leads over time, status share, funnel and follow-ups")} eager />
         </div>
         <div className="lx-float f1" data-speed="0.35">
           <span className="lx-live" /><div><b>New Meta lead</b><span>Riya S. · Instagram form · just now</span></div>
@@ -108,8 +108,8 @@ export function Hero() {
           <span className="lx-confirm"><Check size={13} /> Confirm</span>
         </div>
         <div className="lx-float f5" data-speed="0.3">
-          <span className="xs">Interested this month</span>
-          <b className="lx-big">9,180 <em>↑ 24.5%</em></b>
+          <span className="xs">Won this month</span>
+          <b className="lx-big">186 <em>↑ 24.5%</em></b>
           <span className="lx-spark" aria-hidden="true">{[40, 55, 48, 62, 58, 70, 66, 82, 78, 92].map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</span>
         </div>
       </div>

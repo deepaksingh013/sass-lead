@@ -67,7 +67,7 @@ export function EmailView({ composeTo }: { composeTo: string | null }) {
     setConnecting(p);
     setTimeout(() => {
       setConnecting(null);
-      const email = `${me.split(" ")[0].toLowerCase()}@${settings.domain}`;
+      const email = `${me.split(" ")[0].toLowerCase()}@${settings.api?.from.split("@")[1] ?? "acmerealty.in"}`;
       saveEmailSettings({ mailboxes: { ...settings.mailboxes, [me]: { provider: p, email, status: "active" } } });
       toast({ title: `${p === "google" ? "Gmail" : "Outlook"} connected`, sub: `Your emails now go from ${email}` });
     }, 1400);
@@ -178,7 +178,7 @@ export function EmailView({ composeTo }: { composeTo: string | null }) {
                 <div key={i} className="card" style={{ padding: 14, background: m.from === "me" ? "#f8fafc" : "#fff", borderColor: m.from === "them" ? "#c7d2fe" : undefined }}>
                   <div className="row" style={{ gap: 8, marginBottom: 8 }}>
                     <Avatar name={m.by} size="sm" />
-                    <div style={{ flex: 1 }}><b className="small">{m.by}</b> <span className="xs muted">{m.from === "me" ? `<${m.sentFrom || `${settings.fromLocal}@${settings.domain}`}>` : `<${EMAILS[active.leadId]}>`}</span></div>
+                    <div style={{ flex: 1 }}><b className="small">{m.by}</b> <span className="xs muted">{m.from === "me" ? `<${m.sentFrom || `${settings.api?.from ?? "sales@acmerealty.in"}`}>` : `<${EMAILS[active.leadId]}>`}</span></div>
                     <span className="xs muted">{m.time}</span>
                   </div>
                   <div className="small" style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{m.text}</div>

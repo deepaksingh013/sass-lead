@@ -6,22 +6,21 @@ import { useSyncExternalStore } from "react";
 
 export type Provider = "google" | "microsoft";
 export interface Mailbox { provider: Provider; email: string; status: "active" | "expired" }
+export type EmailApiKind = "smtp" | "sendgrid" | "ses";
+export const EMAIL_APIS: Record<EmailApiKind, string> = { smtp: "SMTP", sendgrid: "SendGrid", ses: "Amazon SES" };
+/** The password / key itself is never kept in the browser, only its last 4 characters. */
+export interface EmailApi { kind: EmailApiKind; from: string; last4: string; host?: string; port?: string; user?: string; region?: string }
 export interface EmailSettings {
-  domain: string;
-  verified: boolean;
-  fromLocal: string; // "sales" → sales@acmerealty.in
+  /** the client's own email service (Setup → Email API); without it only agents' own mailboxes can send */
+  api: EmailApi | null;
   displayFormat: string; // "{agent} · Acme Realty"
   allowPersonal: boolean;
   onDisconnect: "fallback" | "block";
   mailboxes: Record<string, Mailbox>; // key = agent name
 }
 
-export const FALLBACK_ADDRESS = "acme@mail.leadpilot.app";
-
 const DEFAULTS: EmailSettings = {
-  domain: "acmerealty.in",
-  verified: true,
-  fromLocal: "sales",
+  api: { kind: "smtp", from: "sales@acmerealty.in", last4: "x7Kd", host: "smtp.zoho.in", port: "587", user: "sales@acmerealty.in" },
   displayFormat: "{agent} · Acme Realty",
   allowPersonal: true,
   onDisconnect: "fallback",
@@ -62,10 +61,10 @@ export function useEmailSettings(): EmailSettings {
 
 export type SendFrom =
   | { via: "personal"; address: string; display: string; provider: Provider }
-  | { via: "domain" | "fallback"; address: string; display: string; note?: string }
+  | { via: "domain"; address: string; display: string; note?: string }
   | { via: "blocked"; address: null; display: string; note: string };
 
-/** Which address an agent's email goes from: own mailbox → company domain → LeadPilot fallback. */
+/** Which address an agent's email goes from: own mailbox → the company's own email API. */
 export function resolveFrom(s: EmailSettings, agent: string): SendFrom {
   const display = s.displayFormat.replaceAll("{agent}", agent);
   const box = s.mailboxes[agent];
@@ -75,6 +74,6 @@ export function resolveFrom(s: EmailSettings, agent: string): SendFrom {
     return { via: "blocked", address: null, display: agent, note: "Your Gmail/Outlook is disconnected. Reconnect it to send emails." };
   }
   const note = brokenBox ? "Your mailbox is disconnected, so this goes from the company ID." : undefined;
-  if (s.verified) return { via: "domain", address: `${s.fromLocal}@${s.domain}`, display, note };
-  return { via: "fallback", address: FALLBACK_ADDRESS, display, note: note ?? "Company domain not connected yet. Using LeadPilot's address." };
+  if (s.api) return { via: "domain", address: s.api.from, display, note };
+  return { via: "blocked", address: null, display, note: "Email API is not added yet. Ask your admin to add it in Settings → Email API." };
 }

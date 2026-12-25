@@ -23,7 +23,7 @@ export default function Settings() {
         </Card>
         <Card title="Integrations">
           <ToggleRow on>Airtel IQ</ToggleRow>
-          <div className="xs muted mt8">WhatsApp and Sarvam: every client adds their own API.</div>
+          <div className="xs muted mt8">WhatsApp, email, Meta and Sarvam: every client adds their own API.</div>
         </Card>
         <Card title="Notifications">
           <ToggleRow on>Daily platform health email</ToggleRow>

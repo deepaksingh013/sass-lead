@@ -1826,6 +1826,7 @@ textarea.input { display: block; resize: vertical; min-height: 56px; line-height
 .ac-pass button:last-child { right: 6px; }
 .ac-pass button:hover { background: #eef2ff; color: var(--primary); }
 .ac-g4b .ac-unit .input { padding-right: 56px; }
+.ac-plans.oa-kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ac-apis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ac-api { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; cursor: pointer; }
 .ac-api b { display: block; font-size: 13px; }

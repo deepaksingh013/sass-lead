@@ -82,15 +82,15 @@ export const FEATURES: FeatureCard[] = [
   { id: "whatsapp", icon: "MessageCircle", title: "WhatsApp & email", text: "Chats and mails sit on the lead, with quick templates." },
   { id: "import", icon: "Upload", title: "Import & clean data", text: "Excel/CSV wizard, custom fields, duplicate merge with undo." },
   { id: "team", icon: "Network", title: "Team, branches & hand-offs", text: "Re-assign, transfer, team hierarchy and branches." },
-  { id: "dashboard", icon: "LayoutDashboard", title: "Live dashboard", text: "Fourteen filters, charts that follow your statuses.", size: "md" },
+  { id: "dashboard", icon: "LayoutDashboard", title: "Live dashboard", text: "Completion rate, funnel and best time to call, with filters.", size: "md" },
   { id: "reports", icon: "FileBarChart", title: "Reports & exports", text: "Excel, CSV or PDF — or emailed every Monday.", size: "md" },
   { id: "roles", icon: "ShieldCheck", title: "Roles & permissions", text: "Agents see their leads. Leaders see their team. Admins see all.", size: "md" },
 ];
 
 export type TourStep = { id: string; label: string; title: string; text: string; shot: Shot };
 export const TOUR: TourStep[] = [
-  { id: "t1", label: "Dashboard", title: "Start the day knowing exactly what matters", text: "KPIs, follow-ups, best time to call and the next lead to work — filtered by branch, team, agent, campaign or status.", shot: shot("dashboard", "LeadPilot dashboard with KPIs and charts") },
-  { id: "t2", label: "All Leads", title: "Every lead, one clean table", text: "Status tabs your admin can reorder, inline filters, a recording column and custom fields — compact enough for a 14-inch laptop.", shot: shot("leads", "All Leads table with status tabs") },
+  { id: "t1", label: "Dashboard", title: "Start the day knowing exactly what matters", text: "Totals, completion rate, follow-ups and best time to call — filtered by branch, team, agent, campaign or status.", shot: shot("dashboard", "LeadPilot dashboard with KPIs and charts") },
+  { id: "t2", label: "All Leads", title: "Every lead, one clean table", text: "Status tabs your admin can reorder, a filter for every field, follow-ups set right from the row and custom fields — compact enough for a 14-inch laptop.", shot: shot("leads", "All Leads table with status tabs") },
   { id: "t3", label: "Update a call", title: "Update a call in two clicks", text: "Pick what happened, fill only the fields that status needs, and the follow-up is set. Customer details live in their own tab.", shot: shot("update", "Update lead popup with call statuses") },
   { id: "t4", label: "Follow-ups", title: "Follow-ups sorted for you", text: "Overdue, today, tomorrow, this week and later. Move a follow-up or update the lead without leaving the list.", shot: shot("follow-ups", "Follow-ups page with buckets") },
   { id: "t5", label: "Call transcript", title: "Read the call instead of replaying it", text: "Recording, Hinglish transcript, English translation, AI call notes and next steps you can apply in one click.", shot: shot("call", "Call recording with transcript and AI notes") },
@@ -121,10 +121,11 @@ export const SHOWCASES: Showcase[] = [
     ],
     shots: [shot("meta", "Meta Lead Ads sync screen"), shot("campaigns", "Campaigns with lead status bars")],
     hotspots: [
-      { x: 20, y: 30, title: "Today at a glance", text: "Leads today, time to assign, time to first call." },
-      { x: 45, y: 48, title: "Instant forms syncing", text: "Each form with today's leads and an on/off switch." },
-      { x: 88, y: 48, title: "Speed-to-lead live", text: "Received → assigned → first call, for every lead." },
-      { x: 84, y: 77, title: "Not called in 30 min", text: "Team leader notified, lead re-assigned to the next agent." },
+      { x: 20, y: 26, title: "Today at a glance", text: "Leads today, time to assign, time to first call." },
+      { x: 40, y: 51, title: "Your fields, mapped", text: "Choose where each answer of the form is saved." },
+      { x: 53, y: 62, title: "On / off", text: "Stop pulling leads from a form with one switch." },
+      { x: 78, y: 43, title: "Speed-to-lead live", text: "Received → assigned → first call, for every lead." },
+      { x: 95, y: 64, title: "Not called in 30 min", text: "Team leader notified, lead can move to the next agent." },
     ],
   },
   {
@@ -134,15 +135,16 @@ export const SHOWCASES: Showcase[] = [
     text: "All Leads is built for people who work leads all day: tabs for your statuses, filters always in sight, the columns you choose, and a drawer that opens a lead without losing your place.",
     bullets: [
       { t: "Tabs from your statuses", d: "Admins choose and order the tabs; All and New stay fixed." },
-      { t: "Filters that stay visible", d: "Campaign, assigned, date added, follow-up, activity, platform, recording and more." },
-      { t: "Your own columns", d: "Show or hide columns and add custom fields like Budget or City." },
+      { t: "A filter for every field", d: "Campaign, assigned, added and follow-up on top; all others, your own fields included, in one popup with counts." },
+      { t: "Your own columns", d: "Show, hide or reorder columns, and set the next follow-up straight from the row." },
     ],
-    shots: [shot("leads", "All Leads table"), shot("lead-drawer", "Lead details drawer")],
+    shots: [shot("leads", "All Leads table"), shot("filters", "All filters in one popup"), shot("lead-drawer", "Lead details drawer")],
     hotspots: [
-      { x: 35, y: 16, title: "Filters on top", text: "Search, campaign, assigned, added, follow-up — all inline." },
-      { x: 30, y: 22, title: "Status tabs", text: "Counts per status, in the order your admin set." },
-      { x: 80, y: 31, title: "Next follow-up & recordings", text: "See what's due and play recordings from the row." },
-      { x: 91, y: 31, title: "Update & more", text: "Update the call, or open more actions, right from the row." },
+      { x: 46, y: 15.5, title: "Filters on top", text: "Search, campaign, assigned, added, follow-up — all inline." },
+      { x: 82, y: 15.5, title: "More filters", text: "Every filter in one popup, your own fields included." },
+      { x: 27, y: 20.5, title: "Status tabs", text: "Counts per status, in the order your admin set." },
+      { x: 78, y: 28, title: "Next follow-up", text: "See it, set it or change it from the row." },
+      { x: 92, y: 37, title: "Update & more", text: "Update the call, or open more actions, right from the row." },
     ],
   },
   {
@@ -151,14 +153,16 @@ export const SHOWCASES: Showcase[] = [
     title: "Customer details that fill themselves in, call by call",
     text: "The update popup has two tabs: what happened on the call, and the customer's details. Missing details are flagged so agents ask for them on the next call.",
     bullets: [
-      { t: "Custom fields", d: "Make your own fields — text, number, date or a list of choices — from Import, Add lead or the update popup." },
+      { t: "Custom fields", d: "Make your own fields in 19 types — text, dropdown, amount in ₹, date, file and more — in your own sections, with a live preview." },
       { t: "Pincode fills the state", d: "Type a pincode and the state is filled for you." },
-      { t: "Nothing goes missing", d: "The dashboard shows how many leads are missing email, pincode or your own fields." },
+      { t: "Nothing goes missing", d: "Missing details are marked on the lead, so the agent asks on the next call." },
     ],
-    shots: [shot("update-details", "Customer details tab"), shot("update", "Call update tab")],
+    shots: [shot("fields", "Customer fields setup"), shot("update-details", "Customer details tab"), shot("update", "Call update tab")],
     hotspots: [
-      { x: 80, y: 41, title: "Two tabs", text: "Call update and customer details, kept apart." },
-      { x: 60, y: 69, title: "Missing details", text: "A nudge tells the agent what to ask next." },
+      { x: 46, y: 32, title: "19 field types", text: "From short text to amount in ₹, date and file." },
+      { x: 26, y: 73, title: "Your own choices", text: "Add the options of a dropdown right here." },
+      { x: 64, y: 32, title: "Required or hidden", text: "Decide what must be filled and what is shown." },
+      { x: 95, y: 25.5, title: "Live preview", text: "Exactly what the telecaller sees." },
     ],
   },
   {
@@ -167,16 +171,16 @@ export const SHOWCASES: Showcase[] = [
     title: "Your pipeline, in your own words",
     text: "Every business talks about leads differently. In LeadPilot you define the call statuses — name, colour, icon — and exactly what an agent must fill for each one. Dashboards, tabs and reports follow them automatically.",
     bullets: [
-      { t: "Fields per status", d: "Call Back asks for a time. Interested asks for a follow-up and what they're looking for. Not Connected asks what happened." },
+      { t: "Fields per status", d: "Call Back asks for a time. Interested asks for a follow-up. Site Visit Fixed asks for the visit date and project." },
       { t: "Open, follow-up, won, lost", d: "Each status belongs to a stage, so every chart groups it correctly." },
       { t: "Quick notes", d: "One-tap notes per status so agents type less." },
     ],
     shots: [shot("statuses", "Call statuses setup")],
     hotspots: [
-      { x: 17, y: 30, title: "Your statuses", text: "Drag to reorder. New is fixed so every lead has a start." },
-      { x: 55, y: 42, title: "Colour & icon", text: "The same colour shows on tabs, charts and pills." },
-      { x: 50, y: 51, title: "What the telecaller fills", text: "Date & time, choice, yes/no, text or number — required or optional." },
-      { x: 85, y: 26, title: "Live preview", text: "See exactly what your telecaller will see." },
+      { x: 17, y: 35, title: "Your statuses", text: "Drag to reorder. New is fixed so every lead has a start." },
+      { x: 41, y: 35, title: "Colour & icon", text: "The same colour shows on tabs, charts and pills." },
+      { x: 50, y: 45, title: "What the telecaller fills", text: "Date & time, choice, yes/no, text or number — required or optional." },
+      { x: 88, y: 16, title: "Live preview", text: "See exactly what your telecaller will see." },
     ],
   },
   {
@@ -191,9 +195,9 @@ export const SHOWCASES: Showcase[] = [
     ],
     shots: [shot("follow-ups", "Follow-ups buckets"), shot("overdue", "Overdue follow-ups")],
     hotspots: [
-      { x: 60, y: 18, title: "Buckets", text: "Overdue, today, tomorrow, this week, later." },
-      { x: 93, y: 27, title: "Move", text: "Reschedule a follow-up straight from the list." },
-      { x: 98, y: 33, title: "Update", text: "Log the call and set the next follow-up." },
+      { x: 41, y: 17, title: "Buckets", text: "Overdue, today, tomorrow, this week, later." },
+      { x: 91, y: 34, title: "Move", text: "Reschedule a follow-up straight from the list." },
+      { x: 96, y: 39, title: "Update", text: "Log the call and set the next follow-up." },
     ],
   },
   {
@@ -204,14 +208,15 @@ export const SHOWCASES: Showcase[] = [
     bullets: [
       { t: "23 Indian languages", d: "Auto-detected per call, with mixed speech like Hinglish handled in the same call." },
       { t: "AI notes & next steps", d: "Need, location, objections, and a suggested status and follow-up the agent can apply." },
-      { t: "Your own key, if you want", d: "Use the company key or plug in your own speech-AI key per branch." },
+      { t: "Your own Sarvam key", d: "Transcripts run on your own Sarvam account, and Sarvam bills you directly." },
     ],
     shots: [shot("call", "Call transcript"), shot("uploads", "Upload recordings")],
     hotspots: [
-      { x: 35, y: 25, title: "Recording player", text: "Speed control and skip silence." },
-      { x: 25, y: 43, title: "Hinglish transcript", text: "Original, English, or side by side." },
-      { x: 70, y: 43, title: "AI call notes", text: "Need, location and objections, highlighted." },
-      { x: 70, y: 58, title: "Next steps", text: "Apply the suggested status and follow-up in one click." },
+      { x: 28, y: 22, title: "Recording player", text: "Speed control and skip silence." },
+      { x: 20.5, y: 37, title: "Hinglish transcript", text: "Original, English, or side by side." },
+      { x: 81, y: 17, title: "Share a clip", text: "Send just the 30 seconds that matter." },
+      { x: 82, y: 35, title: "Call notes", text: "Need, location and objections, highlighted." },
+      { x: 95, y: 57, title: "Next steps", text: "Apply the suggested status and follow-up in one click." },
     ],
     dark: true,
   },
@@ -221,7 +226,7 @@ export const SHOWCASES: Showcase[] = [
     title: "Conversations stay with the lead",
     text: "Reply to WhatsApp chats with quick templates and update the lead from the same screen. Send emails from your company domain, with each agent's mails kept on the lead.",
     bullets: [
-      { t: "WhatsApp inbox", d: "Chats, templates and lead updates side by side." },
+      { t: "WhatsApp inbox", d: "Chats, templates and lead updates side by side, on your own WhatsApp Business number." },
       { t: "Company email", d: "Sent from your domain; agents can connect their own Gmail or Outlook." },
       { t: "One history", d: "Calls, chats, mails and notes in one timeline." },
     ],
@@ -239,22 +244,22 @@ export const SHOWCASES: Showcase[] = [
     ],
     shots: [shot("import", "Import column matching"), shot("duplicates", "Duplicate leads")],
     hotspots: [
-      { x: 55, y: 12, title: "Four steps", text: "Upload, match columns, check leads, finish." },
-      { x: 62, y: 22, title: "Auto-matched", text: "Columns are matched for you — change any of them." },
-      { x: 92, y: 46, title: "Saved with every lead", text: "Your fields, and a button to make a new one." },
+      { x: 38, y: 21.5, title: "Four steps", text: "Upload, match columns, check leads, finish." },
+      { x: 76, y: 38, title: "Auto-matched", text: "Columns are matched for you — change any of them." },
+      { x: 86, y: 57.5, title: "Saved with every lead", text: "Your fields, and a button to make a new one." },
     ],
   },
   {
     id: "team",
     eyebrow: "Team collaboration",
     title: "Hand leads over without losing a thing",
-    text: "People go on leave, teams change, agents leave. Re-assign a selection of leads or transfer a whole set by campaign and status — with a reason, an undo and a history.",
+    text: "People go on leave, teams change, agents leave. Re-assign a selection of leads in bulk, or open one person's leads and transfer them, with a history of every change.",
     bullets: [
       { t: "Re-assign", d: "Filter by status, owner, campaign or last worked; give them to one person or the unassigned pool." },
-      { t: "Lead transfer", d: "From one person to another, by campaign, status, date added or follow-up." },
+      { t: "Lead transfer", d: "One table shows each person's total, pending, follow-up, completed, rejected and overdue leads." },
       { t: "Hierarchy & branches", d: "See who reports to whom, and run several branches and regions in one account." },
     ],
-    shots: [shot("reassign", "Re-assign leads"), shot("hierarchy", "Team hierarchy"), shot("branches", "Branches")],
+    shots: [shot("transfer", "Lead transfer"), shot("reassign", "Re-assign leads"), shot("hierarchy", "Team hierarchy"), shot("branches", "Branches")],
   },
   {
     id: "dashboard",
@@ -262,16 +267,16 @@ export const SHOWCASES: Showcase[] = [
     title: "A dashboard that follows your business",
     text: "Your statuses and your fields drive every number. Filter by period, branch, team, agent, campaign, status, platform, source, state and more — then save the view as your default.",
     bullets: [
-      { t: "Charts that explain themselves", d: "Leads by campaign, status share, lead funnel, follow-ups, best time to call, agents." },
-      { t: "Today's work built in", d: "The next lead to call and today's follow-ups, with Update right there." },
+      { t: "Charts that explain themselves", d: "Completion rate, leads over time, platforms, status share, funnel, campaigns, best time to call, agents." },
+      { t: "Click a number, see the leads", d: "Due today, overdue, unassigned and won, each compared with last month." },
       { t: "Everyone gets their own", d: "Agents see their own numbers; managers see their team or the whole company." },
     ],
     shots: [shot("dashboard", "Admin dashboard"), shot("agent-dashboard", "Agent dashboard")],
     hotspots: [
-      { x: 40, y: 24, title: "KPIs vs last period", text: "Up or down, at a glance." },
-      { x: 25, y: 38, title: "Leads by campaign", text: "Click a campaign to filter the whole dashboard." },
-      { x: 60, y: 57, title: "Best time to call", text: "When your customers actually pick up." },
-      { x: 78, y: 72, title: "Needs your action", text: "Overdue, unassigned, not called — one click away." },
+      { x: 63.5, y: 15.5, title: "More filters", text: "Narrow the whole dashboard, by your own fields too." },
+      { x: 26, y: 25, title: "KPIs vs last month", text: "Up or down, at a glance." },
+      { x: 27, y: 45, title: "Completion rate", text: "How much of the planned work is done." },
+      { x: 56, y: 94, title: "Best time to call", text: "When your customers actually pick up." },
     ],
   },
   {
@@ -282,13 +287,14 @@ export const SHOWCASES: Showcase[] = [
     bullets: [
       { t: "Excel, CSV or PDF", d: "With a live count of rows before you export." },
       { t: "Scheduled", d: "Have the report emailed every Monday." },
-      { t: "Leaderboard & trends", d: "Calls per day, leads by status and agent performance." },
+      { t: "Quick exports", d: "This month's leads, interested leads, overdue follow-ups, calls or agent performance in one click." },
     ],
     shots: [shot("reports", "Report export builder")],
     hotspots: [
-      { x: 50, y: 38, title: "What to export", text: "Leads, calls & recordings, follow-ups or agent performance." },
-      { x: 90, y: 60, title: "Format", text: "Excel, CSV or PDF." },
-      { x: 93, y: 73, title: "Every Monday", text: "Schedule it once, get it every week." },
+      { x: 27, y: 22, title: "Quick export", text: "Ready-made reports in one click." },
+      { x: 25, y: 35.5, title: "What to export", text: "Leads, calls & recordings, follow-ups or agent performance." },
+      { x: 90.5, y: 51, title: "Format", text: "Excel, CSV or PDF." },
+      { x: 90.5, y: 63, title: "Every Monday", text: "Schedule it once, get it every week." },
     ],
   },
   {
@@ -310,7 +316,7 @@ export const AUTOPILOT = [
   { icon: "BellRing", title: "Late leads escalated", text: "Not called in 30 minutes? The team leader is told and the lead can move on." },
   { icon: "Sparkles", title: "AI suggests the status", text: "After a call, AI proposes the status; the agent confirms with one click." },
   { icon: "CopyCheck", title: "Duplicates caught", text: "Repeated numbers from Meta and imports are spotted and can be merged." },
-  { icon: "CalendarCheck", title: "Work queue ordered", text: "Overdue first, then today's follow-ups, then new leads — automatically." },
+  { icon: "CalendarCheck", title: "Follow-ups sorted", text: "Overdue, today, tomorrow and later — sorted for each person automatically." },
   { icon: "Mail", title: "Reports delivered", text: "Exports emailed every Monday to whoever needs them." },
   { icon: "UserMinus", title: "Leave handled", text: "Agents on leave are skipped; leads of deactivated users are transferred." },
   { icon: "MapPin", title: "State from pincode", text: "Enter a pincode and the state fills in by itself." },
@@ -337,12 +343,12 @@ export const HOW = [
 
 export const JOURNEY = [
   { time: "10:02 AM", title: "Riya fills an Instagram form", text: "Interested in a 2 BHK — the lead lands in the \u201cSkyline Heights – Instagram\u201d campaign.", tone: "#e1306c" },
-  { time: "10:02 AM", title: "Assigned to Priya", text: "Your assignment rules give the lead to Priya. It shows at the top of her queue as New.", tone: "#4f46e5" },
+  { time: "10:02 AM", title: "Assigned to Priya", text: "Your assignment rules give the lead to Priya. It shows in her New tab.", tone: "#4f46e5" },
   { time: "10:05 AM", title: "Priya calls", text: "The call is logged and the recording is attached to Riya's lead automatically.", tone: "#2563eb" },
   { time: "10:06 AM", title: "Transcript & AI notes", text: "Hinglish transcript ready. AI notes: budget 1.2 Cr, wants east-facing, suggests \u201cCall Back\u201d.", tone: "#7c3aed" },
   { time: "10:07 AM", title: "One-click update", text: "Priya confirms Call Back for tomorrow 4:30 PM and fills the pincode — state fills itself.", tone: "#0d9488" },
   { time: "Next day", title: "Follow-up due", text: "Riya appears in Today's follow-ups. If Priya is late, it shows in Overdue for her team leader.", tone: "#d97706" },
-  { time: "Day 3", title: "Interested → site visit", text: "Status moves to Interested. The dashboard funnel and campaign numbers update for the manager.", tone: "#16a34a" },
+  { time: "Day 3", title: "Interested → site visit", text: "Status moves to Site Visit Fixed, with the visit date. The dashboard funnel and campaign numbers update for the manager.", tone: "#16a34a" },
 ];
 
 export const ROLE_VIEWS = [
@@ -350,14 +356,14 @@ export const ROLE_VIEWS = [
     id: "agent",
     label: "Telecaller",
     title: "A clear list of who to call next",
-    points: ["Their own dashboard with the next lead to call", "Today's follow-ups and overdue, sorted", "Two-click call updates with only the fields that matter", "WhatsApp, email and recordings on the lead"],
+    points: ["Their own dashboard: due today, overdue, calls and won", "Today's follow-ups and overdue, sorted", "Two-click call updates with only the fields that matter", "WhatsApp, email and recordings on the lead"],
     shot: shot("agent-dashboard", "Telecaller dashboard"),
   },
   {
     id: "tl",
     label: "Team leader",
     title: "See the team, fix problems fast",
-    points: ["Team performance with targets and first-call time", "Overdue by person, re-assign in bulk", "Alerts when new leads wait more than 30 minutes", "Read transcripts to coach on real calls"],
+    points: ["Team performance: calls and won leads for each person", "Overdue by person, re-assign in bulk", "Alerts when new leads wait more than 30 minutes", "Read transcripts to coach on real calls"],
     shot: shot("overdue", "Overdue follow-ups for a team leader"),
   },
   {
@@ -399,19 +405,19 @@ export type Plan = {
 export const PLANS: Plan[] = [
   {
     id: "starter", name: "Starter", who: "For small teams moving off spreadsheets", monthly: 2499, users: "Up to 10 users", cta: "Start free trial", href: R.contact,
-    features: ["Meta Lead Ads & campaigns", "Excel / CSV import", "Custom statuses & fields", "Follow-ups & overdue", "WhatsApp inbox & email", "Dashboard & basic exports"],
+    features: ["Meta Lead Ads & campaigns", "Excel / CSV import", "Custom statuses & fields", "Follow-ups & overdue", "Call recordings on every lead", "Dashboard & reports"],
   },
   {
     id: "growth", name: "Growth", who: "For growing telecalling teams", monthly: 7999, users: "Up to 50 users", cta: "Start free trial", href: R.contact, featured: true,
-    features: ["Everything in Starter", "Call recordings on every lead", "AI transcripts — 5,000 min / month", "AI-suggested status & notes", "Re-assign, transfer & duplicates", "Scheduled report exports", "Team hierarchy"],
+    features: ["Everything in Starter", "WhatsApp inbox & email", "AI transcripts with your own Sarvam key", "AI-suggested status & notes", "Re-assign, transfer & duplicates", "Export leads", "Team hierarchy & custom roles"],
   },
   {
     id: "business", name: "Business", who: "For multi-branch operations", monthly: 17999, users: "Up to 150 users", cta: "Start free trial", href: R.contact,
-    features: ["Everything in Growth", "Branches & regions", "AI transcripts — 20,000 min / month", "Bring your own speech-AI key", "Custom roles & permissions", "Priority support"],
+    features: ["Everything in Growth", "Branches & regions", "Priority support"],
   },
   {
     id: "enterprise", name: "Enterprise", who: "For large teams with custom needs", monthly: null, users: "250+ users", cta: "Talk to us", href: R.contact,
-    features: ["Everything in Business", "Volume transcription pricing", "Data migration & onboarding", "Dedicated success manager", "Custom limits per branch", "Uptime commitment"],
+    features: ["Everything in Business", "Connect your calling provider", "Data migration & onboarding", "Dedicated success manager", "Custom limits per branch", "Uptime commitment"],
   },
 ];
 
@@ -422,18 +428,18 @@ export const PLAN_TABLE: { group: string; rows: [string, ...(string | boolean)[]
     ["Excel / CSV import & custom fields", true, true, true, true],
     ["Custom call statuses", true, true, true, true],
     ["Duplicate detection & merge", false, true, true, true],
-    ["Re-assign & lead transfer", "Basic", true, true, true],
+    ["Re-assign & lead transfer", false, true, true, true],
   ]},
   { group: "Calls & AI", rows: [
-    ["Call recordings on leads", false, true, true, true],
-    ["AI transcripts (minutes / month)", false, "5,000", "20,000", "Custom"],
-    ["Own speech-AI key", false, false, true, true],
+    ["Call recordings on leads", true, true, true, true],
+    ["AI transcripts (your own Sarvam key)", false, true, true, true],
+    ["WhatsApp inbox & email (your own API)", false, true, true, true],
   ]},
   { group: "Team & reports", rows: [
     ["Dashboard with all filters", true, true, true, true],
-    ["Scheduled exports", false, true, true, true],
+    ["Export leads", false, true, true, true],
     ["Branches & regions", false, false, true, true],
-    ["Custom roles", false, "Basic", true, true],
+    ["Custom roles", false, true, true, true],
     ["Support", "Email", "Email & chat", "Priority", "Dedicated manager"],
   ]},
 ];
@@ -461,7 +467,7 @@ export const FOOTER = [
 export const PRICING_FAQ = [
   { q: "Is there a free trial?", a: "Yes. Start a trial with your own leads, or open the live demo right now to click through every screen with sample data." },
   { q: "How are users counted?", a: "Every person who logs in — admins, team leaders and telecallers — uses one seat. Deactivated users don't count, and their leads can be transferred to someone else." },
-  { q: "What if we use more transcription minutes?", a: "Talk to us for extra minutes, or plug in your own speech-AI key on Business and Enterprise and pay the provider directly." },
+  { q: "Do WhatsApp, email and transcripts cost extra?", a: "You connect your own WhatsApp Business, email, Meta, calling and Sarvam accounts, so those companies bill you directly." },
   { q: "Can we change plans later?", a: "Yes. As your team grows you can move to a bigger plan — talk to us and we'll switch it for you." },
   { q: "Are prices inclusive of GST?", a: "No. Prices are in INR and GST is added on the invoice." },
 ];

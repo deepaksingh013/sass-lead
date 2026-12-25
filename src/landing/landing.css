@@ -218,7 +218,7 @@ html:has(.lx) { scroll-behavior: smooth; scroll-padding-top: 84px; background: #
 .lx-card p { font-size: 14.5px; color: var(--ink2); margin: 0; max-width: 40ch; }
 .lx-card-go { margin-top: auto; padding-top: 16px; display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 600; color: var(--p); opacity: .75; transition: opacity .2s, gap .2s; position: relative; z-index: 1; }
 .lx-card:hover .lx-card-go { opacity: 1; gap: 8px; }
-.lx-card-shot { position: absolute; right: -30px; bottom: -50px; width: 72%; border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow-lg); transform: rotate(-4deg); transition: transform .6s var(--ease); }
+.lx-card-shot { position: absolute; right: -30px; bottom: -50px; width: 72%; height: auto; border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow-lg); transform: rotate(-4deg); transition: transform .6s var(--ease); }
 .lx-card.lg:hover .lx-card-shot { transform: rotate(-2deg) translateY(-8px); }
 .lx-card.lg p { max-width: 30ch; }
 
@@ -539,7 +539,7 @@ html:has(.lx) { scroll-behavior: smooth; scroll-padding-top: 84px; background: #
 
 /* fixes: flipped showcase keeps the wide column for the screenshot; big bento cards keep text clear of the image */
 .lx-show.flip .lx-show-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr); }
-.lx-card.lg h3, .lx-card.lg p { max-width: 44%; position: relative; z-index: 1; }
+.lx-card.lg h3, .lx-card.lg p { max-width: 38%; position: relative; z-index: 1; }
 .lx-card.lg .lx-card-shot { width: 56%; right: -36px; bottom: auto; top: 70px; }
 @media (max-width: 1023px) {
   .lx-show.flip .lx-show-grid { grid-template-columns: 1fr; }

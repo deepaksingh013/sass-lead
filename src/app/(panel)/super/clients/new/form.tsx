@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftIcon, Building2Icon, CheckIcon, ChevronDownIcon, CopyIcon, CrownIcon, EyeIcon, EyeOffIcon, GaugeIcon, KeyRoundIcon, RefreshCwIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react";
+import { ArrowLeftIcon, Building2Icon, CheckIcon, ChevronDownIcon, CopyIcon, CrownIcon, EyeIcon, EyeOffIcon, GaugeIcon, InfinityIcon, KeyRoundIcon, MailIcon, RefreshCwIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Select } from "@/components/select";
 import { AccessEditor, Switch, extrasOf } from "@/components/access-editor";
@@ -175,9 +175,9 @@ export function ClientForm({ editId }: { editId?: string }) {
           <section className="card ac-card">
             <div className="ac-head"><span className="ac-n"><KeyRoundIcon size={15} /></span><div><b>Client&apos;s own APIs</b><div className="xs muted">The client adds these after login and pays the provider directly. You do not give any key.</div></div></div>
             <div className="ac-apis">
-              {([["whatsapp", "WhatsApp API", "WhatsApp API", <WhatsAppIcon key="w" size={20} />], ["transcription", "Sarvam API", "Sarvam API Key", <KeyRoundIcon key="s" size={18} color="var(--primary)" />]] as const).map(([id, label, page, icon]) => (
+              {([["meta", "Meta app", "Meta App", <InfinityIcon key="m" size={20} color="#0866ff" />], ["email", "Email API", "Email API", <MailIcon key="e" size={18} color="var(--primary)" />], ["whatsapp", "WhatsApp API", "WhatsApp API", <WhatsAppIcon key="w" size={20} />], ["transcription", "Sarvam API", "Sarvam API Key", <KeyRoundIcon key="s" size={18} color="var(--primary)" />]] as const).map(([id, label, page, icon]) => (
                 <label key={id} className="ac-api">
-                  {icon}<span style={{ flex: 1, minWidth: 0 }}><b>{label}</b><span>{has(id) ? `Client adds it in Settings → ${page}` : `${id === "whatsapp" ? "WhatsApp" : "AI transcription"} is off for this client`}</span></span>
+                  {icon}<span style={{ flex: 1, minWidth: 0 }}><b>{label}</b><span>{has(id) ? `Client adds it in Settings → ${page}` : `${{ meta: "Meta Lead Ads", email: "Email", whatsapp: "WhatsApp", transcription: "AI transcription" }[id]} is off for this client`}</span></span>
                   <Switch on={has(id)} label={label} onChange={(v) => setAccess(v ? [...access, id] : access.filter((x) => x !== id))} />
                 </label>
               ))}
@@ -206,6 +206,8 @@ export function ClientForm({ editId }: { editId?: string }) {
             <dl className="ac-dl">
               <dt>Plan</dt><dd>{plan}</dd>
               <dt>Seats</dt><dd>{limits.seats} users</dd>
+              <dt>Meta app</dt><dd>{has("meta") ? "Client's own" : "Off"}</dd>
+              <dt>Email API</dt><dd>{has("email") ? "Client's own" : "Off"}</dd>
               <dt>WhatsApp API</dt><dd>{has("whatsapp") ? "Client's own" : "Off"}</dd>
               <dt>Sarvam API</dt><dd>{has("transcription") ? "Client's own" : "Off"}</dd>
               <dt>Trial</dt><dd>{trial === "0" ? "None" : trial === "30" ? "1 month" : trial === "60" ? "2 months" : `${trial} days`}</dd>

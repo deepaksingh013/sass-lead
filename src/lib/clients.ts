@@ -55,7 +55,7 @@ export const ACCESS: AccessGroup[] = [
       { id: "recording", label: "Call recording", desc: "Save call audio from the phone app", plan: "Starter" },
       { id: "transcription", label: "AI transcription", desc: "Call audio turned into text. Client adds their own Sarvam API key", setup: "/setup/keys", plan: "Growth" },
       { id: "uploads", label: "Upload recordings", desc: "Upload audio files and match them by number", href: "/uploads", plan: "Growth" },
-      { id: "email", label: "Email", desc: "Send and read email from Gmail / Outlook / company ID", href: "/email", plan: "Growth" },
+      { id: "email", label: "Email", desc: "Send and read email from Gmail / Outlook / company ID. Client adds their own email API", href: "/email", setup: "/setup/email-api", plan: "Growth" },
     ],
   },
   {
@@ -72,7 +72,7 @@ export const ACCESS: AccessGroup[] = [
     items: [
       { id: "statuses", label: "Call statuses", desc: "Make their own statuses and tabs", href: "/setup/statuses", plan: "Starter" },
       { id: "fields", label: "Customer fields", desc: "Make their own fields and sections", href: "/setup/fields", plan: "Starter" },
-      { id: "meta", label: "Meta Lead Ads", desc: "Facebook / Instagram leads come in live", href: "/setup/lead-sources", plan: "Starter" },
+      { id: "meta", label: "Meta Lead Ads", desc: "Facebook / Instagram leads come in live. Client adds their own Meta app", href: "/setup/lead-sources", setup: "/setup/meta-app", plan: "Starter" },
       { id: "roles", label: "Roles & permissions", desc: "Custom roles beyond Admin / TL / Telecaller", href: "/setup/roles", plan: "Growth" },
       { id: "email-settings", label: "Email settings", desc: "Connect Gmail, Outlook or company mail", href: "/setup/email", plan: "Growth" },
       { id: "calling", label: "Calling settings", desc: "How calls are made and saved", href: "/setup/calling", plan: "Growth" },

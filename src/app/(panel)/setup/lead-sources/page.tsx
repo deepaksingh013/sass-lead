@@ -7,6 +7,7 @@ import { Badge, Card, HBars, Note, Stat } from "@/components/ui";
 import { Modal, Toggle, useToast } from "@/components/interactive";
 import { FieldMapper, SKIP, auto } from "@/components/field-mapper";
 import { saveMetaMap, useLeadCols } from "@/lib/lead-fields";
+import { useMetaApp } from "@/lib/meta-app";
 import { AlertCircleIcon, CheckIcon, FlagIcon, InfinityIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
 
 const META = "#0866ff";
@@ -44,6 +45,7 @@ export default function LeadSources() {
   const toast = useToast();
   const [forms, setForms] = useState(FORMS);
   const lf = useLeadCols();
+  const app = useMetaApp();
   const [mapping, setMapping] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   // saved mapping for a form, or the automatic guess when it was never mapped
@@ -54,10 +56,11 @@ export default function LeadSources() {
   return (
     <Page title="Meta Lead Ads" crumb="Acme Realty / Setup / Lead Sources"
       actions={<Link className="btn primary sm" href="/import?source=facebook"><InfinityIcon size={14} /> Manage Meta sync</Link>}>
+      {app === null && <div className="wa-need"><b>Add your Meta app</b> <span>so leads come through your own account.</span><Link href="/setup/meta-app" className="btn sm ml-auto">Add Meta app</Link></div>}
       <div className="card row" style={{ gap: 14 }}>
         <span className="avatar lg" style={{ background: META, color: "#fff", fontSize: 20 }}><InfinityIcon size={14} /></span>
         <div style={{ flex: 1 }}>
-          <div className="row" style={{ gap: 8 }}><b style={{ fontSize: 16 }}>Meta (Facebook &amp; Instagram)</b><Badge tone="green">● Live</Badge></div>
+          <div className="row" style={{ gap: 8 }}><b style={{ fontSize: 16 }}>Meta (Facebook &amp; Instagram)</b>{app === null ? <Badge tone="amber">Meta app not added</Badge> : <Badge tone="green">● Live</Badge>}</div>
           <div className="small muted">Business portfolio: Acme Realty Group · 2 Pages · 2 Instagram accounts · connected by Rahul Kapoor · token renews automatically</div>
         </div>
         <button className="btn sm" onClick={() => toast({ title: "Sync complete", sub: "No missed leads in the last 24 hours" })}><RefreshCwIcon size={14} /> Sync now</button>
