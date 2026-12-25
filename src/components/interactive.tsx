@@ -8,6 +8,9 @@ import { CheckIcon, XIcon } from "lucide-react";
 /* ---------------- Toggle ---------------- */
 export function Toggle({ on: initial = false, onChange, label }: { on?: boolean; onChange?: (v: boolean) => void; label?: string }) {
   const [on, setOn] = useState(initial);
+  // follow the value from outside when it changes, e.g. when the saved settings arrive after a reload
+  const [was, setWas] = useState(initial);
+  if (was !== initial) { setWas(initial); setOn(initial); }
   return (
     <button
       type="button"
@@ -74,15 +77,18 @@ export function TabPanels({ tabs, children }: { tabs: string[]; children: ReactN
 
 /* ---------------- Modal / Drawer ---------------- */
 function useEsc(onClose: () => void) {
+  // one listener for the whole time: swapped on a re-render during the key press itself, it would miss that Esc
+  const latest = useRef(onClose);
+  useEffect(() => { latest.current = onClose; });
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") latest.current(); };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [onClose]);
+  }, []);
 }
 
 export function Modal({ open, onClose, title, sub, footer, children, size = "" }: {
-  open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; footer?: ReactNode; children: ReactNode; size?: "" | "sm" | "lg";
+  open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; footer?: ReactNode; children: ReactNode; size?: "" | "sm" | "lg" | "af";
 }) {
   useEsc(onClose);
   if (!open) return null;
@@ -229,6 +235,26 @@ export function useSelection(initial: string[] = []) {
     [sel],
   );
 }
+
+/* ---------------- Drag to reorder ---------------- */
+/** Drag the rows of a list into a new order with the mouse. Spread row(i) on each row and handle(i) on its dots. */
+export function useDragSort(onMove: (from: number, to: number) => void) {
+  const [drag, setDrag] = useState<number | null>(null);
+  return {
+    dragging: drag,
+    row: (i: number) => ({
+      onDragOver: (e: React.DragEvent) => { if (drag === null) return; e.preventDefault(); if (drag !== i) { onMove(drag, i); setDrag(i); } },
+      onDrop: (e: React.DragEvent) => e.preventDefault(),
+    }),
+    handle: (i: number) => ({
+      draggable: true, title: "Drag to reorder",
+      onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = "move"; const row = e.currentTarget.parentElement; if (row) e.dataTransfer.setDragImage(row, 8, 12); setDrag(i); },
+      onDragEnd: () => setDrag(null),
+    }),
+  };
+}
+/** the list with one item moved to another place */
+export const movedTo = <T,>(list: T[], from: number, to: number) => { const next = [...list]; next.splice(to, 0, next.splice(from, 1)[0]); return next; };
 
 /* ---------------- Dropdown menu ---------------- */
 /**

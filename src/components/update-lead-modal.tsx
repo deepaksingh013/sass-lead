@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MessageCircleIcon, MicIcon, PlayIcon, PlusIcon, ChevronDownIcon, Settings2Icon, UserIcon } from "lucide-react";
+import { AlertCircleIcon, CheckCircle2Icon, CheckIcon, ClipboardListIcon, MailIcon, PhoneCallIcon, MapPinIcon, MicIcon, PlayIcon, PlusIcon, ChevronDownIcon, Settings2Icon, UserIcon } from "lucide-react";
+import { WhatsAppIcon } from "./icons";
 import { Avatar } from "./ui";
 import { Modal, Toggle, useToast } from "./interactive";
 import { Select } from "./select";
 import { FieldInput, StatusIcon, StatusPill, prettyDate, useQuickTimes } from "./status-fields";
 import { useStatusConfig } from "@/lib/status-config";
-import { ADDRESS, INDIAN_STATES, isPincode, sectionsOf, locationOf, saveExtra, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
-import { CustomFieldInput, NewFieldForm } from "./custom-fields";
+import { ADDRESS, INDIAN_STATES, fieldValue, isPincode, sectionsOf, locationOf, saveExtra, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
+import { badValue, cleanValue, isFilled } from "@/lib/field-types";
+import { followUpFrom, followUps, setFollowUp } from "@/lib/follow-ups";
+import { keepFiles } from "@/lib/lead-files";
+import { CustomFieldInput, NewFieldForm, isWide } from "./custom-fields";
 import { useUser } from "./shell";
 import { LEAD_EMAILS, type Lead } from "@/lib/data";
 
@@ -48,16 +52,19 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   const [stateByHand, setStateByHand] = useState(false);
   const [tab, setTab] = useState<"call" | "details">("call");
   // the client's own fields (Budget, Address…)
-  const startExtra = useMemo(() => ({ ...cols.extra[lead.id] }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const startExtra = useMemo<Record<string, string>>(() => Object.fromEntries(own.map((f) => [f.id, fieldValue(cols, lead.id, f)])), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [extra, setExtra] = useState<Record<string, string>>(startExtra);
   const extraChanged = own.filter((f) => (extra[f.id] ?? "").trim() !== (startExtra[f.id] ?? ""));
   const changed = [...(Object.keys(start) as (keyof LeadDetails)[]).filter((k) => d[k].trim() !== start[k]), ...extraChanged.map((f) => f.id)];
   const badEmail = !!d.email && !isEmail(d.email);
   const badPin = !!d.pincode && !isPincode(d.pincode);
   const badName = d.name.trim().length < 2;
-  const detailsOk = !badEmail && !badPin && !badName;
-  const stillMissing = (["email", "pincode", "state"] as const).filter((k) => !d[k].trim()).length + own.filter((f) => !(extra[f.id] ?? "").trim()).length;
-  const needOwn = own.filter((f) => f.required && !(extra[f.id] ?? "").trim());
+  // only what was typed now is checked, so an old odd value never blocks an update
+  const wrong = Object.fromEntries(extraChanged.map((f) => [f.id, badValue(f, extra[f.id] ?? "")]).filter(([, w]) => w));
+  const detailsOk = !badEmail && !badPin && !badName && !Object.keys(wrong).length;
+  const empty = (f: (typeof own)[number]) => !isFilled(f, extra[f.id] ?? "");
+  const stillMissing = (["email", "pincode", "state"] as const).filter((k) => !d[k].trim()).length + own.filter(empty).length;
+  const needOwn = own.filter((f) => f.required && empty(f));
 
   const setPincode = (v: string) => {
     const pin = v.replace(/\D/g, "").slice(0, 6);
@@ -86,7 +93,7 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
 
   // can save: a status with its required answers, or just corrected details
   const ready = detailsOk && needOwn.length === 0 && (s ? missingAns.length === 0 : changed.length > 0);
-  const summary = !detailsOk ? "Fix the highlighted detail"
+  const summary = !detailsOk ? (Object.keys(wrong).length ? `${own.find((f) => wrong[f.id])?.label}: ${Object.values(wrong)[0]}` : "Fix the highlighted detail")
     : needOwn.length ? `Fill “${needOwn[0].label}” in Customer details`
     : s && missingAns.length ? `${s.name} · fill “${missingAns[0].label}”`
     : !s && !changed.length ? "Pick what happened, or fill the missing details"
@@ -97,7 +104,18 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
     const det = { name: d.name.trim(), email: d.email.trim(), pincode: d.pincode, state: d.state };
     if (det.email) LEAD_EMAILS[lead.id] = det.email;
     if (changed.some((k) => k === "pincode" || k === "state")) saveLeadCols({ values: { ...cols.values, [lead.id]: { pincode: det.pincode, state: det.state } } });
-    if (extraChanged.length) saveExtra(lead.id, Object.fromEntries(extraChanged.map((f) => [f.id, (extra[f.id] ?? "").trim()])));
+    if (extraChanged.length) {
+      const vals = Object.fromEntries(extraChanged.map((f) => [f.id, cleanValue(f, extra[f.id] ?? "") || (extra[f.id] ?? "").trim()]));
+      const files = extraChanged.filter((f) => f.type === "file");
+      if (files.length) keepFiles(files.map((f) => vals[f.id]).filter(Boolean), files.map((f) => startExtra[f.id]).filter(Boolean));
+      saveExtra(lead.id, vals);
+    }
+    if (s) {
+      // the date asked by the status is the next follow-up; without one, a follow-up that was due is done now
+      const next = dateField ? followUpFrom(values[dateField.id] ?? "") : null, old = followUps()[lead.id];
+      if (next) setFollowUp(lead.id, next);
+      else if (old && (old.overdue || old.today || s.type.startsWith("Closed"))) setFollowUp(lead.id, null);
+    }
     onSave(status ?? lead.status, det);
   };
 
@@ -116,7 +134,7 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
           <div className="row nowrap" style={{ gap: 8 }}><b style={{ fontSize: 15 }}>{d.name || lead.name}</b><StatusPill id={lead.status} /></div>
           <div className="xs muted">+91 {lead.mobile} · {campaign}</div>
         </div>
-        <button className="btn sm green" title="WhatsApp" aria-label="WhatsApp" onClick={() => toast({ title: `WhatsApp opened for ${lead.name}` })}><MessageCircleIcon size={15} /></button>
+        <button className="btn sm green" title="WhatsApp" aria-label="WhatsApp" onClick={() => toast({ title: `WhatsApp opened for ${lead.name}` })}><WhatsAppIcon size={15} color="#fff" /></button>
         {lead.recordings > 0 && <button className="btn sm soft" title="Play last call" onClick={() => toast({ title: "Playing last call (2:48)" })}><PlayIcon size={15} /> {lead.recordings}</button>}
       </div>
 
@@ -145,11 +163,11 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
           {sections.map((sec) => {
             const isAddr = sec.name === ADDRESS;
             if (!sec.fields.length && !isAddr) return null;
-            const miss = sec.fields.filter((f) => !(extra[f.id] ?? "").trim()).length + (isAddr ? [d.pincode, d.state].filter((x) => !x.trim()).length : 0);
+            const miss = sec.fields.filter(empty).length + (isAddr ? [d.pincode, d.state].filter((x) => !x.trim()).length : 0);
             return (
               <Sec key={sec.name} title={sec.name} icon={isAddr ? <MapPinIcon size={14} /> : <ClipboardListIcon size={14} />} missing={miss}>
                 {sec.fields.map((f) => (
-                  <Detail key={f.id} label={f.label} icon={null} missing={!(extra[f.id] ?? "").trim()} required={f.required}>
+                  <Detail key={f.id} label={f.label} icon={null} missing={empty(f) && !wrong[f.id]} required={f.required} error={wrong[f.id]} wide={isWide(f)}>
                     <CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} />
                   </Detail>
                 ))}
@@ -221,7 +239,7 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
           {dateField && (
             <div className="toggle-row mt8" style={{ borderTop: 0 }}>
               <Toggle on={whatsapp} onChange={setWhatsapp} />
-              <div className="small"><MessageCircleIcon size={14} style={{ verticalAlign: -2, color: "var(--green)" }} /> Send WhatsApp to customer with the call-back time</div>
+              <div className="small"><WhatsAppIcon size={14} className="wa-inline" /> Send WhatsApp to customer with the call-back time</div>
             </div>
           )}
         </div>
@@ -238,9 +256,9 @@ export function UpdateLeadModal({ lead, campaign, onClose, onSave }: {
   );
 }
 
-function Detail({ label, icon, missing, required, error, hint, children }: { label: string; icon?: React.ReactNode; missing: boolean; required?: boolean; error?: string; hint?: string; children: React.ReactNode }) {
+function Detail({ label, icon, missing, required, error, hint, wide, children }: { label: string; icon?: React.ReactNode; missing: boolean; required?: boolean; error?: string; hint?: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className={`field ud-field ${missing ? "missing" : ""} ${missing && required ? "need" : ""} ${error ? "bad" : ""}`}>
+    <div className={`field ud-field ${wide ? "wide" : ""} ${missing ? "missing" : ""} ${missing && required ? "need" : ""} ${error ? "bad" : ""}`}>
       <label className="row nowrap" style={{ gap: 5 }}>{icon}{label}{required && <span style={{ color: "var(--red)" }}>*</span>}{missing && <span className={`ud-miss ${required ? "req" : ""}`}>{required ? "Required" : "Missing"}</span>}</label>
       {children}
       {error ? <div className="xs" style={{ color: "var(--red)" }}>{error}</div> : hint ? <div className="xs" style={{ color: "var(--green)" }}>✓ {hint}</div> : null}

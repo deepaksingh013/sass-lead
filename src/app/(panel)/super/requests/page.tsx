@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Building2Icon, ExternalLinkIcon, FileSpreadsheetIcon } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Card, Stat } from "@/components/ui";
 import { useToast } from "@/components/interactive";
 import { Select } from "@/components/select";
 import { NoResults, SearchBox, matches } from "@/components/search";
+import { Pagination } from "@/components/pagination";
 import { REQUEST_STATUSES, updateSetupRequest, useSetupRequests, type RequestStatus } from "@/lib/setup-requests";
 import { downloadXlsx } from "@/lib/xlsx";
 import { dateTimeText } from "@/lib/when";
@@ -27,6 +28,11 @@ export default function SetupRequests() {
   const rows = useMemo(() => all.filter((r) =>
     (status === "all" || r.status === status) && (size === "any" || r.size === size) && (source === "any" || r.source === source)
     && matches(q, r.name, r.company, r.phone, r.note)), [all, q, status, size, source]);
+
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(0), [q, status, size, source]);
+  const paged = rows.slice(page * pageSize, (page + 1) * pageSize);
 
   const count = (s: RequestStatus) => all.filter((r) => r.status === s).length;
   const week = all.filter((r) => NOW - new Date(r.at).getTime() < 7 * 864e5).length;
@@ -65,12 +71,13 @@ export default function SetupRequests() {
           <div style={{ width: 150 }}><Select value={source} onChange={setSource} options={[{ value: "any", label: "Any lead source" }, "Meta ads", "Excel / other", "Both"]} /></div>
           <span className="xs muted ml-auto">Showing {rows.length} of {all.length}</span>
         </div>
-        <div className="tbl-wrap">
+        <div className="tbl-wrap tbl-scroll">
           <table className="tbl rq-tbl">
-            <thead><tr><th>Received</th><th>Name</th><th>Company</th><th>Phone</th><th>Team</th><th>Leads from</th><th style={{ width: 128 }}>Status</th><th>Note</th><th /></tr></thead>
+            <thead><tr><th className="lv-sn">#</th><th>Received</th><th>Name</th><th>Company</th><th>Phone</th><th>Team</th><th>Leads from</th><th style={{ width: 128 }}>Status</th><th>Note</th><th /></tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {paged.map((r, i) => (
                 <tr key={r.id} className={r.status === "New" ? "rq-new" : ""}>
+                  <td className="lv-sn">{page * pageSize + i + 1}</td>
                   <td className="small">{when(r.at)}<div className="xs muted">via {r.page} page</div></td>
                   <td><b>{r.name}</b></td>
                   <td>{r.company}</td>
@@ -85,10 +92,11 @@ export default function SetupRequests() {
                   <td>{r.status === "Won" ? <Link className="btn xs soft nowrap" title="Add as a client" href="/super/clients"><Building2Icon size={12} /> Client</Link> : null}</td>
                 </tr>
               ))}
-              {!rows.length && <NoResults q={q || "these filters"} colSpan={9} onClear={() => { setQ(""); setStatus("all"); setSize("any"); setSource("any"); }} />}
+              {!rows.length && <NoResults q={q || "these filters"} colSpan={10} onClear={() => { setQ(""); setStatus("all"); setSize("any"); setSource("any"); }} />}
             </tbody>
           </table>
         </div>
+        {rows.length > 0 && <Pagination sticky={false} page={page} pageSize={pageSize} total={rows.length} onPage={setPage} onPageSize={setPageSize} />}
       </Card>
     </Page>
   );

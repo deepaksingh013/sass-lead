@@ -12,9 +12,6 @@ import { ACCESS_ITEMS, PLANS, PLAN_LIMITS, planAccess, updateClient, useClients,
 
 const LIMITS: { key: keyof Limits; label: string }[] = [
   { key: "seats", label: "User seats" },
-  { key: "minutes", label: "Transcription min / month" },
-  { key: "whatsapp", label: "WhatsApp msgs / month" },
-  { key: "metaPages", label: "Meta pages" },
   { key: "branches", label: "Branches" },
   { key: "keepDays", label: "Keep recordings (days)" },
 ];

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { AlarmClockIcon, BellRingIcon, CalendarCheckIcon, CheckIcon, ChevronDownIcon, FilterXIcon, MessageCircleIcon, UsersIcon, XIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlarmClockIcon, BellRingIcon, CalendarCheckIcon, CheckIcon, ChevronDownIcon, FilterXIcon, UsersIcon, XIcon } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons";
 import { Page, useUser } from "@/components/shell";
 import { Menu, useSelection, useToast } from "@/components/interactive";
 import { SearchBox } from "@/components/search";
@@ -11,8 +12,11 @@ import { StatusPill } from "@/components/status-fields";
 import { UpdateLeadModal } from "@/components/update-lead-modal";
 import { useLeadView } from "@/components/lead-view";
 import { Truncate } from "@/components/truncate";
+import { Pagination } from "@/components/pagination";
 import { ALL_LEADS, CAMPAIGNS, PICK_USERS, SAMPLE_LEADS, type Lead } from "@/lib/data";
-import { NEXT, followUpAt, lateText, remarkOf, type FollowUp } from "@/lib/lead-meta";
+import { useImportedLeads } from "@/lib/imported-leads";
+import { followUps, setFollowUp, useFollowUps } from "@/lib/follow-ups";
+import { followUpAt, lateText, remarkOf, type FollowUp } from "@/lib/lead-meta";
 import { useStatusConfig } from "@/lib/status-config";
 
 type Age = "any" | "lt1" | "1to3" | "3to7" | "7plus";
@@ -32,8 +36,8 @@ export default function Overdue() {
   const { statuses } = useStatusConfig();
   const { view } = useLeadView();
   const [owners, setOwners] = useState<Record<string, string | null>>({});
-  const [moved, setMoved] = useState<Record<string, FollowUp>>({});
-  const [done, setDone] = useState<string[]>([]);
+  const imported = useImportedLeads();
+  const next = useFollowUps();
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("Anyone");
   const [status, setStatus] = useState("any");
@@ -45,10 +49,10 @@ export default function Overdue() {
   const [updating, setUpdating] = useState<Lead | null>(null);
 
   // every overdue follow-up (agents: only their own)
-  const all = useMemo(() => [...ALL_LEADS, ...SAMPLE_LEADS]
+  const all = useMemo(() => [...imported, ...ALL_LEADS, ...SAMPLE_LEADS]
     .map((l) => ({ ...l, owner: l.id in owners ? owners[l.id] : l.owner }))
-    .filter((l) => { const f = moved[l.id] ?? NEXT[l.id]; return f?.overdue && !done.includes(l.id) && (!isAgent || l.owner === user?.name); })
-    .map((l) => ({ lead: l, f: NEXT[l.id] })), [owners, moved, done, isAgent, user?.name]);
+    .filter((l) => next[l.id]?.overdue && (!isAgent || l.owner === user?.name))
+    .map((l) => ({ lead: l, f: next[l.id] })), [imported, owners, next, isAgent, user?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const ownerList = [...new Set(all.map((x) => x.lead.owner).filter(Boolean))] as string[];
   const ageCount = (id: Age) => all.filter((x) => AGES.find((a) => a.id === id)!.test(x.f.lateHrs ?? 0)).length;
 
@@ -61,11 +65,15 @@ export default function Overdue() {
       && (l.name + l.mobile).toLowerCase().replace(/\s/g, "").includes(q.toLowerCase().replace(/\s/g, "")))
     .sort((a, b) => (sort === "name" ? a.lead.name.localeCompare(b.lead.name) : sort === "late" ? a.f.ts - b.f.ts : b.f.ts - a.f.ts));
   const filtered = !!q || owner !== "Anyone" || status !== "any" || campaign !== "All" || age !== "any" || hot;
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => { setPage(0); }, [q, owner, status, campaign, age, hot, sort]);
+  const paged = rows.slice(page * pageSize, (page + 1) * pageSize);
   const clear = () => { setQ(""); setOwner("Anyone"); setStatus("any"); setCampaign("All"); setAge("any"); setHot(false); };
   const byOwner = Object.entries(all.reduce<Record<string, number>>((m, x) => { const k = x.lead.owner ?? "Unassigned"; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
 
   const move = (ids: string[], f: FollowUp, label: string) => {
-    setMoved({ ...moved, ...Object.fromEntries(ids.map((id) => [id, f])) });
+    setFollowUp(ids, f);
     sel.clear(); toast({ title: `${ids.length} follow-up${ids.length > 1 ? "s" : ""} moved to ${f.when}`, sub: label });
   };
 
@@ -123,7 +131,7 @@ export default function Overdue() {
         </div>
       )}
 
-      <div className="card flush">
+      <div className="card flush list-fill">
         {rows.length === 0 ? (
           <div className="col" style={{ alignItems: "center", padding: "46px 20px", gap: 8 }}>
             <CalendarCheckIcon size={34} color="#cbd5e1" />
@@ -131,18 +139,19 @@ export default function Overdue() {
             {filtered && <button className="btn sm" onClick={clear}><FilterXIcon size={14} /> Clear filters</button>}
           </div>
         ) : (
-          <div className="tbl-wrap">
+          <div className="tbl-wrap tbl-scroll">
             <table className="tbl">
               <thead><tr>
-                {!isAgent && <th style={{ width: 36 }}><input type="checkbox" className="cb" aria-label="Select all" checked={rows.every((r) => sel.has(r.lead.id))} onChange={(e) => sel.setAll(rows.map((r) => r.lead.id), e.target.checked)} /></th>}
-                <th>Lead</th><th>Late by</th><th>Was due</th><th>Status</th><th>Last note</th>{!isAgent && <th>Assigned to</th>}<th style={{ textAlign: "right" }}>Actions</th>
+                {!isAgent && <th style={{ width: 36 }}><input type="checkbox" className="cb" aria-label="Select all on this page" checked={paged.length > 0 && paged.every((r) => sel.has(r.lead.id))} onChange={(e) => sel.setAll(paged.map((r) => r.lead.id), e.target.checked)} /></th>}
+                <th className="lv-sn">#</th><th>Lead</th><th>Late by</th><th>Was due</th><th>Status</th><th>Last note</th>{!isAgent && <th>Assigned to</th>}<th style={{ textAlign: "right" }}>Actions</th>
               </tr></thead>
               <tbody>
-                {rows.map(({ lead: l, f }) => {
+                {paged.map(({ lead: l, f }, i) => {
                   const a = AGES.find((x) => x.test(f.lateHrs ?? 0))!;
                   return (
                     <tr key={l.id} className={sel.has(l.id) ? "sel" : ""}>
                       {!isAgent && <td><input type="checkbox" className="cb" aria-label={`Select ${l.name}`} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} /></td>}
+                      <td className="lv-sn">{page * pageSize + i + 1}</td>
                       <td><button className="b lv-namebtn" onClick={() => view(l)}>{l.name}</button><div className="xs muted nowrap-text">+91 {l.mobile}</div></td>
                       <td><span className="badge" style={{ background: `${a.color}18`, color: a.color }}>{lateText(f.lateHrs)}</span></td>
                       <td className="small" style={{ whiteSpace: "nowrap" }}>{f.when}</td>
@@ -151,7 +160,7 @@ export default function Overdue() {
                       {!isAgent && <td className="small" style={{ whiteSpace: "nowrap" }}>{l.owner ?? <span className="faint">Unassigned</span>}</td>}
                       <td>
                         <div className="row nowrap" style={{ gap: 6, justifyContent: "flex-end" }}>
-                          <Link className="lv-icon wa" title="WhatsApp" aria-label="WhatsApp" href="/whatsapp"><MessageCircleIcon size={15} /></Link>
+                          <Link className="lv-icon wa" title="WhatsApp" aria-label="WhatsApp" href="/whatsapp"><WhatsAppIcon size={16} /></Link>
                           <Menu trigger={<button className="lv-more-btn">Move <ChevronDownIcon size={13} /></button>} header={<b className="small">New follow-up time</b>}
                             items={[
                               { label: "Today, 6 PM", onClick: () => move([l.id], followUpAt(20, 18), "Customer busy") },
@@ -168,11 +177,12 @@ export default function Overdue() {
             </table>
           </div>
         )}
+        {rows.length > 0 && <Pagination sticky={false} page={page} pageSize={pageSize} total={rows.length} onPage={setPage} onPageSize={setPageSize} />}
       </div>
 
       {updating && (
         <UpdateLeadModal lead={updating} campaign={updating.campaign} onClose={() => setUpdating(null)} onSave={() => {
-          setDone([...done, updating.id]); toast({ title: `${updating.name} updated`, sub: "No longer overdue" }); setUpdating(null);
+          const after = followUps()[updating.id]; toast({ title: `${updating.name} updated`, sub: !after ? "No longer overdue" : after.overdue ? "Follow-up not changed" : `Next follow-up: ${after.when}` }); setUpdating(null);
         }} />
       )}
     </Page>

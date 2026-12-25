@@ -86,7 +86,8 @@ export const CLIENT_NAV: NavSection[] = [
       { label: "Calling Settings", href: "/setup/calling", icon: Settings, roles: ["admin"] },
       { label: "Connect Provider", href: "/setup/calling/connect", icon: Plug, roles: ["admin"] },
       { label: "Transcription Settings", href: "/setup/transcription", icon: Mic, roles: ["admin"] },
-      { label: "Sarvam Keys", href: "/setup/keys", icon: KeyRound, roles: ["admin"] },
+      { label: "WhatsApp API", href: "/setup/whatsapp", icon: MessageCircle, roles: ["admin"] },
+      { label: "Sarvam API Key", href: "/setup/keys", icon: KeyRound, roles: ["admin"] },
     ],
   },
 ];

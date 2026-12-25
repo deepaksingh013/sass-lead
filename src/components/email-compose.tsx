@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangleIcon, FileTextIcon, MailIcon, PaperclipIcon, SendIcon, XIcon } from "lucide-react";
 import { useUser } from "@/components/shell";
 import { Modal } from "@/components/interactive";
@@ -39,7 +39,14 @@ export function ComposeEmail({ open, onClose, leadId, onSent }: {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<string[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (open) { setTo(leadId ?? ""); setSubject(""); setBody(""); setFiles([]); } }, [open, leadId]);
+
+  const pickFiles = (list: FileList | null) => {
+    if (!list || !list.length) return;
+    const names = Array.from(list).map((f) => f.name);
+    setFiles((prev) => [...prev, ...names.filter((n) => !prev.includes(n))]);
+  };
 
   const lead = ALL_LEADS.find((l) => l.id === to);
   const fill = (s: string) => s.replaceAll("{name}", lead ? lead.name.split(" ")[0] : "there").replaceAll("{agent}", me);
@@ -50,7 +57,9 @@ export function ComposeEmail({ open, onClose, leadId, onSent }: {
   return (
     <Modal open={open} onClose={onClose} size="lg" title={lead ? `Email ${lead.name}` : "New email"}
       footer={<>
-        <button className="btn sm ghost" disabled={files.includes("Skyline_Brochure.pdf")} onClick={() => setFiles([...files, "Skyline_Brochure.pdf"])}><PaperclipIcon size={14} /> Attach brochure</button>
+        <input ref={fileRef} type="file" multiple hidden onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }} />
+        <button className="btn sm ghost" onClick={() => fileRef.current?.click()}><PaperclipIcon size={14} /> Attach file</button>
+        <button className="btn sm ghost" disabled={files.includes("Skyline_Brochure.pdf")} onClick={() => setFiles([...files, "Skyline_Brochure.pdf"])}><FileTextIcon size={14} /> Brochure</button>
         <button className="btn ml-auto" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={blocked || !to || !subject.trim() || !body.trim()} onClick={() => onSent({ leadId: to, subject, body, files, from })}><SendIcon size={14} /> Send email</button>
       </>}>

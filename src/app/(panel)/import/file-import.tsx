@@ -13,6 +13,7 @@ import { NewFieldForm } from "@/components/custom-fields";
 import { NEW, SKIP, TARGETS, auto } from "@/components/field-mapper";
 import { ALL_LEADS, CAMPAIGNS, PICK_USERS, SAMPLE_LEADS, type Lead } from "@/lib/data";
 import { isPincode, prettyLabel, saveLeadCols, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
+import { cleanValue, fieldText } from "@/lib/field-types";
 import { addImportedLeads, removeImportedLeads, useImportBatches, useImportedLeads } from "@/lib/imported-leads";
 import { useStatusConfig } from "@/lib/status-config";
 
@@ -127,6 +128,8 @@ export function FileImport() {
   const nameCol = colOf("name");
   const matched = Object.values(map).filter((v) => v !== SKIP && v !== NEW).length;
   const used = (v: string) => Object.values(map).filter((x) => x === v).length > 1 && v !== SKIP && v !== NEW;
+  /** a value as it will look in the CRM */
+  const shown = (target: string, raw: string) => { const f = lf.custom.find((c) => c.id === target); return f && raw ? fieldText(f, raw) : raw; };
   const fieldLabel = (v: string) => TARGETS.find((t) => t.value === v)?.label ?? lf.custom.find((c) => c.id === v)?.label ?? "";
 
   // check every row: wrong number, repeated in the file, already in the CRM
@@ -162,7 +165,8 @@ export function FileImport() {
       const email = get(r, "email"); if (email) emails[id] = email;
       const pin = get(r, "pincode").replace(/\D/g, ""); const st = get(r, "state") || stateFromPincode(pin);
       if (pin || st) values[id] = { pincode: isPincode(pin) ? pin : "", state: st };
-      const own = Object.fromEntries(lf.custom.map((f) => [f.id, get(r, f.id)]).filter(([, v]) => v));
+      // each value is saved the way its field needs it ("2bhk" → 2 BHK, "₹85 lakh" → 8500000); text that does not fit is kept as it is
+      const own = Object.fromEntries(lf.custom.map((f) => { const raw = get(r, f.id); return [f.id, cleanValue(f, raw) || raw]; }).filter(([, v]) => v));
       if (Object.keys(own).length) extra[id] = own;
     });
     saveLeadCols({ values, extra });
@@ -295,7 +299,7 @@ export function FileImport() {
                   </div>
                   {making === i && (
                     <div className="im-newfield">
-                      <NewFieldForm initial={prettyLabel(h)} onCancel={() => setMaking(null)} onCreate={(f) => { setMap({ ...map, [i]: f.id }); setMaking(null); toast({ title: `Field “${f.label}” made`, sub: "It now shows on every lead" }); }} />
+                      <NewFieldForm initial={prettyLabel(h)} samples={sheet.rows.map((r) => r[i] ?? "")} onCancel={() => setMaking(null)} onCreate={(f) => { setMap({ ...map, [i]: f.id }); setMaking(null); toast({ title: `Field “${f.label}” made`, sub: "It now shows on every lead" }); }} />
                     </div>
                   )}
                 </Fragment>
@@ -341,7 +345,7 @@ export function FileImport() {
                     <tr key={c.i}>
                       <td className="muted small">{c.i + 2}</td>
                       <td>{c.problem === "" ? <span className="badge t-green">Ready</span> : c.problem === "exists" ? <span className="badge t-blue">In CRM</span> : c.problem === "repeat" ? <span className="badge t-amber">Repeated</span> : <span className="badge t-red">Wrong number</span>}</td>
-                      {sheet.head.map((h, i) => (map[i] && map[i] !== SKIP ? <td key={i} className="small nowrap-text">{map[i] === "mobile" ? (validMobile(c.mobile) ? `+91 ${c.mobile}` : sheet.rows[c.i][i] || "—") : sheet.rows[c.i][i] || <span className="faint">—</span>}</td> : null))}
+                      {sheet.head.map((h, i) => (map[i] && map[i] !== SKIP ? <td key={i} className="small nowrap-text">{map[i] === "mobile" ? (validMobile(c.mobile) ? `+91 ${c.mobile}` : sheet.rows[c.i][i] || "—") : shown(map[i], sheet.rows[c.i][i]) || <span className="faint">—</span>}</td> : null))}
                     </tr>
                   ))}
                 </tbody>

@@ -13,7 +13,7 @@ export default function Settings() {
         <Card title="Platform">
           <div className="field"><label>Product name</label><input className="input" defaultValue="LeadPilot" /></div>
           <div className="field mt12"><label>Support email</label><input className="input" defaultValue="support@leadpilot.app" /></div>
-          <div className="field mt12"><label>Default trial length</label><Select options={["14 days", "7 days"]} /></div>
+          <div className="field mt12"><label>Default trial length</label><Select options={["14 days", "7 days", "1 month", "2 months (maximum)"]} /></div>
         </Card>
         <Card title="Security">
           <ToggleRow on>Require 2FA for super admins</ToggleRow>
@@ -22,9 +22,8 @@ export default function Settings() {
           <ToggleRow>IP allow-list for super admin</ToggleRow>
         </Card>
         <Card title="Integrations">
-          <ToggleRow on sub="Shared key · 94 clients">Sarvam</ToggleRow>
           <ToggleRow on>Airtel IQ</ToggleRow>
-          <ToggleRow on>WhatsApp Business (Gupshup)</ToggleRow>
+          <div className="xs muted mt8">WhatsApp and Sarvam: every client adds their own API.</div>
         </Card>
         <Card title="Notifications">
           <ToggleRow on>Daily platform health email</ToggleRow>

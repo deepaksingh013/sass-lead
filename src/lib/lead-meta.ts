@@ -8,7 +8,7 @@ export const NOW_TS = 20 * 1440 + 15 * 60;
 export interface FollowUp {
   when: string; // "Today, 4:30 PM"
   ts: number; // minutes, for sorting
-  day: number; // day of December
+  day: number; // day of December (32 = 1 January)
   today?: boolean; // due later today
   tomorrow?: boolean;
   overdue?: boolean;
@@ -18,7 +18,7 @@ const clock = (h: number, m: number) => `${h > 12 ? h - 12 : h || 12}:${String(m
 /** a follow-up on `day` December at h:m */
 export function followUpAt(day: number, h: number, m = 0): FollowUp {
   const ts = day * 1440 + h * 60 + m;
-  const name = day === 20 ? "Today" : day === 19 ? "Yesterday" : day === 21 ? "Tomorrow" : `${day} Dec`;
+  const name = day === 20 ? "Today" : day === 19 ? "Yesterday" : day === 21 ? "Tomorrow" : day <= 31 ? `${day} Dec` : new Date(2026, 11, day).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   const overdue = ts < NOW_TS;
   return { when: `${name}, ${clock(h, m)}`, ts, day, overdue: overdue || undefined, today: (!overdue && day === 20) || undefined, tomorrow: day === 21 || undefined, lateHrs: overdue ? Math.round((NOW_TS - ts) / 60) : undefined };
 }

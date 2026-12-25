@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { CheckCheckIcon, CheckIcon, FileTextIcon, InboxIcon, Loader2Icon, PaperclipIcon, PencilIcon, PhoneIcon, SearchIcon, SendIcon, UnplugIcon } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { CheckCheckIcon, CheckIcon, FileTextIcon, InboxIcon, Loader2Icon, PaperclipIcon, PencilIcon, PhoneIcon, SearchIcon, SendIcon, UnplugIcon, XIcon } from "lucide-react";
 import { Page, useUser } from "@/components/shell";
 import { Avatar, Badge, Card, Note } from "@/components/ui";
 import { useToast } from "@/components/interactive";
@@ -44,6 +44,8 @@ export function EmailView({ composeTo }: { composeTo: string | null }) {
   const [folder, setFolder] = useState<"All" | "Unread" | "Replied">("All");
   const [q, setQ] = useState("");
   const [reply, setReply] = useState("");
+  const [replyFiles, setReplyFiles] = useState<string[]>([]);
+  const replyFileRef = useRef<HTMLInputElement>(null);
 
   // compose
   const [open, setOpen] = useState(!!composeTo);
@@ -86,9 +88,14 @@ export function EmailView({ composeTo }: { composeTo: string | null }) {
 
   const sendReply = () => {
     if (!active || !reply.trim() || from.via === "blocked") return;
-    setThreads(threads.map((t) => (t.id === active.id ? { ...t, status: "Sent", msgs: [...t.msgs, { from: "me", by: me, text: reply, time: "Just now", sentFrom: from.address ?? "" }] } : t)));
-    markLater(active.id); setReply("");
+    setThreads(threads.map((t) => (t.id === active.id ? { ...t, status: "Sent", msgs: [...t.msgs, { from: "me", by: me, text: reply, time: "Just now", sentFrom: from.address ?? "", files: replyFiles.length ? replyFiles : undefined }] } : t)));
+    markLater(active.id); setReply(""); setReplyFiles([]);
     toast({ title: `Reply sent to ${lead(active.leadId).name}` });
+  };
+  const pickReplyFiles = (list: FileList | null) => {
+    if (!list || !list.length) return;
+    const names = Array.from(list).map((f) => f.name);
+    setReplyFiles((prev) => [...prev, ...names.filter((n) => !prev.includes(n))]);
   };
 
   const unread = threads.filter((t) => t.unread).length;
@@ -187,8 +194,12 @@ export function EmailView({ composeTo }: { composeTo: string | null }) {
               ))}
               <div className="card" style={{ padding: 12 }}>
                 <textarea className="input" rows={3} placeholder={`Reply to ${first(active.leadId)}…`} value={reply} onChange={(e) => setReply(e.target.value)} style={{ border: 0, resize: "vertical" }} />
+                {replyFiles.length > 0 && (
+                  <div className="row mt8" style={{ gap: 6, flexWrap: "wrap" }}>{replyFiles.map((f) => <span key={f} className="chip on" style={{ cursor: "default" }}><FileTextIcon size={13} /> {f} <button className="link" style={{ display: "inline-flex" }} onClick={() => setReplyFiles(replyFiles.filter((x) => x !== f))}><XIcon size={12} /></button></span>)}</div>
+                )}
                 <div className="row">
-                  <button className="btn sm ghost" onClick={() => toast({ title: "Attach a file", sub: "Brochure, floor plan or any PDF" })}><PaperclipIcon size={14} /> Attach</button>
+                  <input ref={replyFileRef} type="file" multiple hidden onChange={(e) => { pickReplyFiles(e.target.files); e.target.value = ""; }} />
+                  <button className="btn sm ghost" onClick={() => replyFileRef.current?.click()}><PaperclipIcon size={14} /> Attach</button>
                   <span className="xs muted ml-auto">from {from.address ?? "—"}</span><button className="btn primary sm" disabled={!reply.trim() || from.via === "blocked"} onClick={sendReply}><SendIcon size={14} /> Send reply</button>
                 </div>
               </div>

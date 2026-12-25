@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlarmClockIcon, AlertTriangleIcon, ArrowRightIcon, BookmarkIcon, CalendarClockIcon, ChevronDownIcon, CircleDotIcon, DownloadIcon, FilterXIcon,
-  LayersIcon, MessageCircleIcon, PhoneIcon, SkipForwardIcon, SlidersHorizontalIcon, TrendingDownIcon, TrendingUpIcon, TrophyIcon, UserXIcon, XIcon,
+  AlarmClockIcon, AlertTriangleIcon, ArrowRightIcon, ArrowUpRightIcon, BookmarkIcon, CalendarClockIcon, ChevronDownIcon, CircleDotIcon, DownloadIcon, FilterXIcon,
+  LayersIcon, PhoneIcon, SkipForwardIcon, SlidersHorizontalIcon, TrendingDownIcon, TrendingUpIcon, TrophyIcon, UserXIcon, XIcon,
 } from "lucide-react";
 import { Page, useUser } from "@/components/shell";
 import { Avatar, Badge, Bar } from "@/components/ui";
@@ -12,11 +12,15 @@ import { useToast } from "@/components/interactive";
 import { Select } from "@/components/select";
 import { StatusPill } from "@/components/status-fields";
 import { UpdateLeadModal } from "@/components/update-lead-modal";
+import { TrendChart, type Series } from "@/components/trend-chart";
+import { WhatsAppIcon } from "@/components/icons";
 import { useLeadView } from "@/components/lead-view";
 import { AGENTS, ALL_LEADS, ALL_LEAD_COUNTS, BRANCHES, CAMPAIGNS, LEAD_EMAILS, SAMPLE_LEADS, type Lead } from "@/lib/data";
 import { useImportedLeads } from "@/lib/imported-leads";
-import { NEXT, lateText, platformOf, remarkOf } from "@/lib/lead-meta";
-import { INDIAN_STATES, locationOf, useLeadCols } from "@/lib/lead-fields";
+import { useFollowUps } from "@/lib/follow-ups";
+import { lateText, platformOf, remarkOf } from "@/lib/lead-meta";
+import { INDIAN_STATES, fieldValue, locationOf, useLeadCols } from "@/lib/lead-fields";
+import { isFilled } from "@/lib/field-types";
 import { useStatusConfig, type StatusDef } from "@/lib/status-config";
 
 const PERIODS = [
@@ -51,6 +55,80 @@ const deltaOf = (key: string) => { const h = [...key].reduce((a, c) => (a * 31 +
 
 const compact = (n: number) => (n >= 100000 ? `${(n / 100000).toFixed(1)}L` : n >= 10000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString("en-IN"));
 
+const hash = (i: number) => ((i * 2654435761) >>> 0) % 100;
+/** spread a period total across n points, with a weekday-heavy shape so the line looks real */
+function spread(total: number, n: number, shape: number[], seed = 0): number[] {
+  const w = Array.from({ length: n }, (_, i) => shape[(i + seed) % shape.length] * (0.82 + hash(i + seed) / 330));
+  const sum = w.reduce((a, b) => a + b, 0) || 1;
+  return w.map((x) => Math.round((total * x) / sum));
+}
+const MONTHS3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEK_SHAPE = [1, 1.06, 1.02, 1.1, 1.04, 0.62, 0.34];
+const HOUR_SHAPE = [0.55, 0.92, 1, 0.82, 0.68, 0.58];
+// gentle rolling wave for the month line — clean, not a weekday sawtooth
+const SOFT_SHAPE = [0.92, 1.0, 1.08, 1.12, 1.06, 0.98, 0.9, 0.88, 0.95, 1.04];
+
+/** half-circle gauge with a gradient arc — the clean radial clients recognise from modern dashboards */
+function Gauge({ pct, color }: { pct: number; color: string }) {
+  const r = 54, cx = 64, cy = 64, circ = Math.PI * r;
+  const p = Math.max(0, Math.min(100, pct)) / 100;
+  const theta = Math.PI - p * Math.PI; // 180° → 0°
+  const kx = cx + r * Math.cos(theta), ky = cy - r * Math.sin(theta);
+  const gid = `gg-${color.replace("#", "")}`;
+  return (
+    <svg viewBox="0 0 128 78" className="db-gauge-svg" aria-hidden="true">
+      <defs><linearGradient id={gid} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={color} stopOpacity="0.55" /><stop offset="1" stopColor={color} /></linearGradient></defs>
+      <path d="M10 64 A54 54 0 0 1 118 64" fill="none" stroke="#eef1f6" strokeWidth="13" strokeLinecap="round" />
+      <path d="M10 64 A54 54 0 0 1 118 64" fill="none" stroke={`url(#${gid})`} strokeWidth="13" strokeLinecap="round" strokeDasharray={`${(p * circ).toFixed(1)} ${circ.toFixed(1)}`} />
+      <circle cx={kx} cy={ky} r="6" fill="#fff" stroke={color} strokeWidth="3" />
+    </svg>
+  );
+}
+
+/** vertical bars with the best day lit up — like the reference's weekday chart */
+function Bars({ data, color }: { data: { label: string; n: number }[]; color: string }) {
+  const max = Math.max(1, ...data.map((d) => d.n));
+  const best = data.reduce((b, x) => (x.n > b.n ? x : b), data[0]);
+  return (
+    <div className="db-bars">
+      {data.map((d) => (
+        <div key={d.label} className={`db-bar ${d === best ? "on" : ""}`}>
+          <span className="db-bar-v">{d.n >= 1000 ? `${(d.n / 1000).toFixed(1)}k` : d.n}</span>
+          <span className="db-bar-track"><span style={{ height: `${(d.n / max) * 100}%`, background: d === best ? color : "#e5e9f2" }} /></span>
+          <span className="db-bar-l">{d.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** interactive donut — hover a slice (or legend row) to pop it out and read its share in the middle */
+function Donut({ data, total, grandTotal, hover, setHover }: {
+  data: { st: { id: string; name: string; color: string }; n: number }[]; total: number; grandTotal: number; hover: number | null; setHover: (i: number | null) => void;
+}) {
+  const r = 42, C = 2 * Math.PI * r, cx = 60, cy = 60;
+  let acc = 0;
+  const arcs = data.map((d, i) => { const len = (d.n / Math.max(1, total)) * C; const a = { d, i, len, off: acc }; acc += len; return a; });
+  const act = hover != null ? data[hover] : null;
+  return (
+    <div className="db-donut2">
+      <svg viewBox="0 0 120 120" className="db-donut2-svg">
+        {arcs.map((a) => (
+          <circle key={a.d.st.id} cx={cx} cy={cy} r={r} fill="none" stroke={a.d.st.color}
+            strokeWidth={hover === a.i ? 20 : 15} strokeDasharray={`${a.len.toFixed(2)} ${(C - a.len).toFixed(2)}`}
+            strokeDashoffset={(-a.off).toFixed(2)} transform={`rotate(-90 ${cx} ${cy})`}
+            opacity={hover == null || hover === a.i ? 1 : 0.32} className="db-donut2-seg"
+            onMouseEnter={() => setHover(a.i)} onMouseLeave={() => setHover(null)} />
+        ))}
+      </svg>
+      <div className="db-donut2-c">
+        <b>{act ? `${Math.round((act.n / Math.max(1, total)) * 100)}%` : compact(grandTotal)}</b>
+        <span className="xs muted">{act ? act.st.name : "leads"}</span>
+      </div>
+    </div>
+  );
+}
+
 /** one dashboard box: same header height everywhere so boxes line up */
 function Box({ title, right, children, flex }: { title: string; right?: React.ReactNode; children: React.ReactNode; flex?: boolean }) {
   return (
@@ -73,6 +151,9 @@ export default function Dashboard() {
   // open with the view saved by "Save view"
   useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (v) setF({ ...NONE, ...JSON.parse(v) }); } catch { /* ignore */ } }, []);
   const [more, setMore] = useState(false);
+  const [metric, setMetric] = useState<"leads" | "calls" | "won">("leads");
+  const [hoverSt, setHoverSt] = useState<number | null>(null);
+  const NEXT = useFollowUps();
   const [done, setDone] = useState<string[]>([]);
   const [updating, setUpdating] = useState<Lead | null>(null);
   const [skip, setSkip] = useState(0);
@@ -85,7 +166,8 @@ export default function Dashboard() {
   const teamAgents = F.team === "any" ? null : AGENTS.filter((a) => a.team === F.team).map((a) => a.name);
   const agentList = AGENTS.filter((a) => !teamAgents || teamAgents.includes(a.name)).map((a) => a.name);
   const sourceOf = (id: string) => (id.startsWith("imp-") ? "Import" : id.startsWith("lead-") ? "Added by hand" : "Meta lead form");
-  const missingOf = (l: Lead) => [!LEAD_EMAILS[l.id] && "Email", !locationOf(lf, l.id).pincode && "Pincode", ...lf.custom.filter((c) => !lf.extra[l.id]?.[c.id]).map((c) => c.label)].filter(Boolean) as string[];
+  const own = lf.custom.filter((c) => !c.off);
+  const missingOf = (l: Lead) => [!LEAD_EMAILS[l.id] && "Email", !locationOf(lf, l.id).pincode && "Pincode", ...own.filter((c) => !isFilled(c, fieldValue(lf, l.id, c))).map((c) => c.label)].filter(Boolean) as string[];
 
   // the leads that match every filter except period / branch (those scale the big totals)
   const rows = all.filter((r) => {
@@ -164,8 +246,8 @@ export default function Dashboard() {
   // status share for the donut (the client's own statuses)
   const donut = active.map((st) => ({ st, n: countOf(st.id) })).filter((x) => x.n > 0);
   const donutTotal = Math.max(1, donut.reduce((a, x) => a + x.n, 0));
-  let acc = 0;
-  const donutBg = `conic-gradient(${donut.map((x) => { const a = acc; acc += (x.n / donutTotal) * 100; return `${x.st.color} ${a}% ${acc}%`; }).join(", ") || "#e2e8f0 0 100%"})`;
+  // biggest status first — the "top priority" clients want to see on top
+  const donutSorted = [...donut].sort((a, b) => b.n - a.n);
 
   // calls by hour: best time to call
   const hf = isAgent ? 0.14 : Math.max(0.05, agents.length / AGENTS.length) * bf;
@@ -197,7 +279,7 @@ export default function Dashboard() {
     { label: "Email", n: rows.filter((r) => !LEAD_EMAILS[r.id]).length },
     { label: "Pincode", n: rows.filter((r) => !locationOf(lf, r.id).pincode).length },
     { label: "State", n: rows.filter((r) => !locationOf(lf, r.id).state).length },
-    ...lf.custom.map((c) => ({ label: c.label, n: rows.filter((r) => !lf.extra[r.id]?.[c.id]).length })),
+    ...own.map((c) => ({ label: c.label, n: rows.filter((r) => !isFilled(c, fieldValue(lf, r.id, c))).length })),
   ];
 
   // labels for the active filters (shown as chips you can remove)
@@ -212,6 +294,33 @@ export default function Dashboard() {
   const periodLabel = F.period === "custom" ? `${F.from || "…"} – ${F.to || "today"}` : period.label;
   const leadsLink = F.status !== "any" ? `/leads?status=${F.status}` : "/leads";
   const fk = JSON.stringify(F);
+
+  // leads / calls / won over the selected period (the chart clients ask for first)
+  const callsTotal = Math.round(total * 1.25);
+  // where the leads come from — the channel split clients actually want to see
+  const srcTotal = Math.max(1, rows.length);
+  const byChannel = ["Facebook", "Instagram", "Other"]
+    .map((pl) => ({ label: pl, n: Math.round(total * rows.filter((r) => platformOf(r) === pl).length / srcTotal) }))
+    .filter((c) => c.n > 0);
+  const trend = useMemo(() => {
+    const hourly = F.period === "today" || F.period === "yesterday";
+    const yearly = F.period === "year";
+    const n = hourly ? 6 : F.period === "week" ? 7 : yearly ? 12 : 30;
+    const shape = hourly ? HOUR_SHAPE : F.period === "week" ? WEEK_SHAPE : SOFT_SHAPE;
+    const labels = hourly ? ["9am", "11", "1pm", "3", "5pm", "7"]
+      : F.period === "week" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+      : yearly ? MONTHS3
+      : Array.from({ length: n }, (_, i) => `${i + 1}`);
+    const totals = { leads: total, calls: callsTotal, won };
+    const mk = (t: number, seed: number): Series["values"] => spread(t, n, yearly ? Array(12).fill(1) : shape, seed);
+    return { labels, leads: mk(totals.leads, 0), calls: mk(totals.calls, 3), won: mk(totals.won, 5) };
+  }, [fk, total, callsTotal, won]); // eslint-disable-line react-hooks/exhaustive-deps
+  const METRICS: { id: "leads" | "calls" | "won"; label: string; color: string }[] = [
+    { label: isAgent ? "My leads" : "Leads", id: "leads", color: "#4f46e5" },
+    { label: "Calls", id: "calls", color: "#2563eb" },
+    { label: hasWon ? "Won" : "Interested", id: "won", color: "#16a34a" },
+  ];
+  const trendColor = METRICS.find((m) => m.id === metric)!.color;
 
   const kpis: { label: string; value: number; text?: string; icon: typeof LayersIcon; color: string; href: string; d?: number; sub?: string; warn?: boolean; lowGood?: boolean }[] = [
     { label: isAgent ? "My leads" : "Total leads", value: total, icon: LayersIcon, color: "#4f46e5", href: leadsLink, d: deltaOf("t" + fk) },
@@ -271,50 +380,68 @@ export default function Dashboard() {
 
       {rows.length === 0 && <div className="im-warn"><AlertTriangleIcon size={15} /> No leads match these filters. Remove a filter to see numbers again.</div>}
 
-      <div className="db-kpis">
+      <div className="db-stats">
         {kpis.map((k) => {
           const good = k.d != null && (k.lowGood ? k.d < 0 : k.d >= 0);
           return (
-            <Link key={k.label} href={k.href} className={`db-kpi ${k.warn ? "warn" : ""}`} style={{ ["--c" as string]: k.color }}>
-              <span className="db-kpi-ico"><k.icon size={16} /></span>
-              <span className="db-kpi-v">{k.text ?? inr(k.value)}</span>
-              <span className="db-kpi-l">{k.label}</span>
-              <span className="db-kpi-f">
-                {k.d != null ? <span className={`db-delta ${good ? "up" : "down"}`}>{k.d >= 0 ? <TrendingUpIcon size={12} /> : <TrendingDownIcon size={12} />}{Math.abs(k.d).toFixed(1)}%</span> : null}
-                <span className="xs muted">{k.d != null ? `vs ${period.prev}` : k.sub}</span>
-              </span>
+            <Link key={k.label} href={k.href} className={`db-stat ${k.warn ? "warn" : ""}`} style={{ ["--c" as string]: k.color }}>
+              <div className="db-stat-top">
+                <span className="db-stat-ico"><k.icon size={17} /></span>
+                <ArrowUpRightIcon size={16} className="db-stat-go" />
+              </div>
+              <div className="db-stat-v">{k.text ?? inr(k.value)}</div>
+              <div className="db-stat-l">{k.label}</div>
+              <div className="db-stat-f">
+                {k.d != null
+                  ? <><span className={`db-pill ${good ? "up" : "down"}`}>{k.d >= 0 ? <TrendingUpIcon size={11} /> : <TrendingDownIcon size={11} />}{Math.abs(k.d).toFixed(1)}%</span><span className="xs muted">vs {period.prev}</span></>
+                  : <span className="xs muted">{k.sub}</span>}
+              </div>
             </Link>
           );
         })}
       </div>
 
-      {/* charts: two rows of three, all the same size */}
-      <div className="db-row3">
-        <Box title="Leads by campaign" right={F.campaign !== "any" ? <button className="link xs" onClick={() => set({ campaign: "any" })}>Show all</button> : <Link href="/campaigns" className="link xs">All {campAll.length} campaigns →</Link>}>
-          <div className="db-camps">
-            {campRows.map((c) => c.other ? (
-              <Link key={c.id} href="/campaigns" className="db-cbar other" title="See every campaign">
-                <span className="db-cbar-n">{c.name}</span>
-                <span className="db-cbar-t"><span style={{ width: `${(c.leads / campMax) * 100}%` }} /></span>
-                <b>{compact(c.leads)}</b><span className="db-cbar-p">{c.pct}%</span>
-              </Link>
-            ) : (
-              <button key={c.id} className={`db-cbar ${F.campaign === c.name ? "on" : ""}`} onClick={() => set({ campaign: F.campaign === c.name ? "any" : c.name })} title={`${c.name}: ${inr(c.leads)} leads, ${c.pct}% interested · click to see only this campaign`}>
-                <span className="db-cbar-n">{c.name}</span>
-                <span className="db-cbar-t"><span style={{ width: `${(c.leads / campMax) * 100}%` }} /></span>
-                <b>{compact(c.leads)}</b><span className="db-cbar-p">{c.pct}%</span>
-              </button>
-            ))}
-            {campRows.length === 0 && <div className="small muted">No campaign has leads yet.</div>}
+      {/* gauge · leads over time · calls by day — the three charts clients expect up top */}
+      <div className="db-charts3">
+        <section className="db-box">
+          <header><h3>Completion rate</h3><span className="xs muted">work completed</span></header>
+          <div className="db-box-b db-gauge-wrap">
+            <div className="db-gauge">
+              <Gauge pct={pct} color="#4f46e5" />
+              <div className="db-gauge-c"><b>{pct}%</b><span className="xs muted">completed</span></div>
+            </div>
+            <div className="db-gauge-foot">
+              <span><b>{compact(callsTotal)}</b><span className="xs muted">calls</span></span>
+              <span><b>{inr(dueToday)}</b><span className="xs muted">due today</span></span>
+              <span><b>{inr(worked)}</b><span className="xs muted">completed</span></span>
+            </div>
           </div>
-          {campRows.length > 0 && <div className="db-cbar-foot xs muted"><span>Campaign</span><span className="ml-auto">Leads</span><span style={{ width: 32, textAlign: "right" }}>Int.</span></div>}
-        </Box>
+        </section>
+        <section className="db-box db-areabox">
+          <header>
+            <h3>{METRICS.find((m) => m.id === metric)!.label} over time</h3>
+            <span className="db-box-r"><span className="seg db-trend-seg">{METRICS.map((m) => <button key={m.id} className={metric === m.id ? "on" : ""} onClick={() => setMetric(m.id)}>{m.label}</button>)}</span></span>
+          </header>
+          <div className="db-box-b">
+            <TrendChart labels={trend.labels} series={[{ label: METRICS.find((m) => m.id === metric)!.label, color: trendColor, values: trend[metric] }]} />
+          </div>
+        </section>
+        <section className="db-box">
+          <header><h3>Leads by platform</h3><span className="xs muted">{periodLabel}</span></header>
+          <div className="db-box-b"><Bars data={byChannel} color="#4f46e5" /></div>
+        </section>
+      </div>
+
+      {/* charts in priority order: where leads stand · funnel · action, then supporting charts */}
+      <div className="db-row3">
         <Box title="Status share" right={<Link href="/leads" className="link xs">All leads →</Link>}>
           <div className="db-donut-wrap">
-            <div className="db-donut" style={{ background: donutBg }}><div><b>{compact(total)}</b><span>leads</span></div></div>
+            <Donut data={donutSorted} total={donutTotal} grandTotal={total} hover={hoverSt} setHover={setHoverSt} />
             <div className="db-donut-legend">
-              {donut.slice(0, 7).map((x) => (
-                <Link key={x.st.id} href={`/leads?status=${x.st.id}`}><i style={{ background: x.st.color }} /><span>{x.st.name}</span><b>{Math.round((x.n / donutTotal) * 100)}%</b></Link>
+              {donutSorted.slice(0, 8).map((x, i) => (
+                <Link key={x.st.id} href={`/leads?status=${x.st.id}`} className={hoverSt != null && hoverSt !== i ? "dim" : ""} onMouseEnter={() => setHoverSt(i)} onMouseLeave={() => setHoverSt(null)}>
+                  <i style={{ background: x.st.color }} /><span>{x.st.name}</span><b>{Math.round((x.n / donutTotal) * 100)}%</b>
+                </Link>
               ))}
             </div>
           </div>
@@ -341,6 +468,25 @@ export default function Dashboard() {
               </Link>
             ))}
           </div>
+        </Box>
+        <Box title="Leads by campaign" right={F.campaign !== "any" ? <button className="link xs" onClick={() => set({ campaign: "any" })}>Show all</button> : <Link href="/campaigns" className="link xs">All {campAll.length} campaigns →</Link>}>
+          <div className="db-camps">
+            {campRows.map((c) => c.other ? (
+              <Link key={c.id} href="/campaigns" className="db-cbar other" title="See every campaign">
+                <span className="db-cbar-n">{c.name}</span>
+                <span className="db-cbar-t"><span style={{ width: `${(c.leads / campMax) * 100}%` }} /></span>
+                <b>{compact(c.leads)}</b><span className="db-cbar-p">{c.pct}%</span>
+              </Link>
+            ) : (
+              <button key={c.id} className={`db-cbar ${F.campaign === c.name ? "on" : ""}`} onClick={() => set({ campaign: F.campaign === c.name ? "any" : c.name })} title={`${c.name}: ${inr(c.leads)} leads, ${c.pct}% interested · click to see only this campaign`}>
+                <span className="db-cbar-n">{c.name}</span>
+                <span className="db-cbar-t"><span style={{ width: `${(c.leads / campMax) * 100}%` }} /></span>
+                <b>{compact(c.leads)}</b><span className="db-cbar-p">{c.pct}%</span>
+              </button>
+            ))}
+            {campRows.length === 0 && <div className="small muted">No campaign has leads yet.</div>}
+          </div>
+          {campRows.length > 0 && <div className="db-cbar-foot xs muted"><span>Campaign</span><span className="ml-auto">Leads</span><span style={{ width: 32, textAlign: "right" }}>Int.</span></div>}
         </Box>
         <Box title="Best time to call" right={<span className="xs muted">out of 100 calls, how many picked up</span>}>
           <div className="db-slots">
@@ -382,55 +528,6 @@ export default function Dashboard() {
             </div>
           </Box>
         )}
-      </div>
-
-      {/* today's work + what needs action */}
-      <div className="db-row2">
-        <Box title="Today's work" right={<Link href="/follow-ups" className="link xs">All follow-ups →</Link>} flex>
-          {current ? (
-            <div className="db-next">
-              <Avatar name={current.name} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="row nowrap" style={{ gap: 8 }}><span className="xs muted">Next:</span><button className="b lv-namebtn" onClick={() => view(current)}>{current.name}</button><StatusPill id={current.status} />
-                  {NEXT[current.id]?.overdue && <Badge tone="red">{lateText(NEXT[current.id].lateHrs)} late</Badge>}</div>
-                <div className="xs muted db-ellip" style={{ marginTop: 2 }}>{remarkOf(current)} · {current.campaign}</div>
-              </div>
-              <button className="btn sm" onClick={() => setSkip(skip + 1)} title="Skip"><SkipForwardIcon size={14} /></button>
-              <Link href="/whatsapp" className="btn sm" title="WhatsApp"><MessageCircleIcon size={14} /></Link>
-              <button className="btn primary sm" onClick={() => setUpdating(current)}>Update</button>
-            </div>
-          ) : <div className="small muted">Nothing left in the queue. Great work!</div>}
-          <table className="tbl db-fu">
-            <tbody>
-              {[...overdueList, ...todayList].slice(0, 5).map((l) => {
-                const n = NEXT[l.id];
-                return (
-                  <tr key={l.id}>
-                    <td className={n.overdue ? "red b nowrap" : "b nowrap"} style={{ width: 92 }}>{n.overdue ? `${lateText(n.lateHrs)} late` : n.when.split(", ")[1]}</td>
-                    <td className="nowrap"><button className="b lv-namebtn" onClick={() => view(l)}>{l.name}</button></td>
-                    {!isAgent && <td className="small muted nowrap">{l.owner ?? "Unassigned"}</td>}
-                    <td><StatusPill id={l.status} /></td>
-                    <td className="small muted db-fu-note">{remarkOf(l)}</td>
-                    <td style={{ textAlign: "right" }}><button className="btn sm" onClick={() => setUpdating(l)}>Update</button></td>
-                  </tr>
-                );
-              })}
-              {[...overdueList, ...todayList].length === 0 && <tr><td className="small muted">No follow-ups left today.</td></tr>}
-            </tbody>
-          </table>
-        </Box>
-        <Box title="Needs your action" flex>
-          {([
-            [overdue, "Overdue follow-ups", "/overdue", "red"],
-            [dueToday, "Follow-ups due today", "/follow-ups", "blue"],
-            ...(isAgent ? [] : [[unassigned, "Leads with nobody assigned", "/leads/reassign", "amber"]]),
-            [countOf("new"), `“${newName}” leads not called yet`, "/leads?status=new", "amber"],
-            [CALLS_TO_CONFIRM.length, "Calls to confirm", "/calls", "violet"],
-            [missing.reduce((m, x) => Math.max(m, x.n), 0), "Leads with details missing", "/leads", "gray"],
-          ] as [number, string, string, "red" | "blue" | "amber" | "violet" | "gray"][]).map(([n, t, href, tone]) => (
-            <Link href={href} className="db-act" key={t}><Badge tone={tone}>{inr(n)}</Badge><span>{t}</span><ArrowRightIcon size={14} /></Link>
-          ))}
-        </Box>
       </div>
 
       {!isAgent && (

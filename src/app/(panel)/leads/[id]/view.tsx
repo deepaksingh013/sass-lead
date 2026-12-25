@@ -5,7 +5,9 @@ import { useState } from "react";
 import { Page } from "@/components/shell";
 import { Avatar, Badge, Bar, Card, KV, Note } from "@/components/ui";
 import { useToast } from "@/components/interactive";
-import { CalendarIcon, ChevronDownIcon, MailIcon, MessageCircleIcon, PhoneIcon, PlayIcon } from "lucide-react";
+import { CalendarIcon, ChevronDownIcon, MailIcon, PhoneIcon, PlayIcon } from "lucide-react";
+import { WhatsAppModal } from "@/components/whatsapp-chat";
+import { WhatsAppIcon } from "@/components/icons";
 import { locationOf, useLeadCols } from "@/lib/lead-fields";
 
 const STAT_OPTS = ["Ringing", "Call Back", "Interested", "Site Visit Fixed", "Not Reachable", "Not Interested", "Booked"];
@@ -25,6 +27,7 @@ export default function LeadDetail({ id, name }: { id: string; name: string }) {
   ]);
   const [sent, setSent] = useState<string[]>([]);
   const [visit, setVisit] = useState(false);
+  const [wa, setWa] = useState(false);
 
   const save = () => {
     setTimeline([{ ico: "✎", tone: "blue", title: <><b>Status → {status}</b> · &quot;{remarks}&quot;</>, sub: "You · just now" }, ...timeline]);
@@ -38,7 +41,7 @@ export default function LeadDetail({ id, name }: { id: string; name: string }) {
           <Card>
             <div className="row nowrap"><Avatar name={name} size="lg" /><div><b style={{ fontSize: 17 }}>{name} 🔥</b><div className="xs muted">Lead #LP-48211 · Hindi / English</div></div></div>
             <div className="row mt12">
-              <Link href="/whatsapp" className="btn green sm"><MessageCircleIcon size={14} /> WhatsApp</Link>
+              <button className="btn green sm" onClick={() => setWa(true)}><WhatsAppIcon size={14} color="#fff" /> WhatsApp</button>
               <Link href="/email?to=ravi-kulkarni" className="btn sm"><MailIcon size={14} /> Email</Link>
               <button className="btn sm" onClick={() => setVisit(true)}><CalendarIcon size={14} /> Visit</button>
             </div>
@@ -89,6 +92,7 @@ export default function LeadDetail({ id, name }: { id: string; name: string }) {
           </Card>
         </div>
       </div>
+      {wa && <WhatsAppModal lead={{ id, name, mobile: "98xxxx4410", status: "interested" }} onClose={() => setWa(false)} />}
     </Page>
   );
 }

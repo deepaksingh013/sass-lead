@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpIcon, PencilIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Page } from "@/components/shell";
@@ -9,6 +9,7 @@ import { Chips, Modal, ToggleRow, useToast } from "@/components/interactive";
 import { saveTeam, useTeam, type Member } from "@/lib/team";
 import { NoResults, SearchBox, matches } from "@/components/search";
 import { Select } from "@/components/select";
+import { Pagination } from "@/components/pagination";
 
 const TEAMS = ["Team Amit V.", "Team Neha J.", "—"];
 const BRANCHES = ["Mumbai – Andheri", "Thane", "Pune – Baner", "All"];
@@ -25,6 +26,10 @@ export default function Users() {
 
   const role = (id: string) => roles.find((r) => r.id === id);
   const shownMembers = members.filter((m) => matches(q, m.name, m.email, m.team, m.branch, role(m.roleId)?.name));
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(0), [q]);
+  const pagedMembers = shownMembers.slice(page * pageSize, (page + 1) * pageSize);
   const person = (id: string | null) => members.find((m) => m.id === id);
   const setMembers = (list: Member[]) => saveTeam({ members: list });
 
@@ -66,13 +71,15 @@ export default function Users() {
         <Stat label="Deactivated (90 days)" value="3" hint="leads transferred" />
       </div>
       <div className="list-tools"><SearchBox value={q} onChange={setQ} placeholder="Search people by name, email, role, team or branch" /></div>
-      <div className="card flush">
+      <div className="card flush list-fill">
+        <div className="tbl-wrap tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>User</th><th>Role</th><th>Reports to</th><th>Team</th><th>Branch</th><th>Open leads</th><th>Status</th><th /></tr></thead>
-          <tbody>{shownMembers.length === 0 && <NoResults q={q} onClear={() => setQ("")} colSpan={8} />}{shownMembers.map((u) => {
+          <thead><tr><th className="lv-sn">#</th><th>User</th><th>Role</th><th>Reports to</th><th>Team</th><th>Branch</th><th>Open leads</th><th>Status</th><th /></tr></thead>
+          <tbody>{shownMembers.length === 0 && <NoResults q={q} onClear={() => setQ("")} colSpan={9} />}{pagedMembers.map((u, i) => {
             const r = role(u.roleId);
             return (
               <tr key={u.id} style={{ opacity: u.active ? 1 : 0.5 }}>
+                <td className="lv-sn">{page * pageSize + i + 1}</td>
                 <td><div className="row nowrap"><Avatar name={u.name} size="sm" /><div><b>{u.name}</b><div className="sub">{u.email}</div></div></div></td>
                 <td><span className="row nowrap small" style={{ gap: 6 }}><span style={{ width: 9, height: 9, borderRadius: 3, background: r?.color ?? "#94a3b8" }} />{r?.name ?? "No role"}</span></td>
                 <td className="small">{person(u.managerId)?.name ?? <span className="muted">—</span>}</td>
@@ -87,6 +94,8 @@ export default function Users() {
             );
           })}</tbody>
         </table>
+        </div>
+        {shownMembers.length > 0 && <Pagination sticky={false} page={page} pageSize={pageSize} total={shownMembers.length} onPage={setPage} onPageSize={setPageSize} />}
       </div>
 
       <Modal open={!!deact} onClose={() => setDeact(null)} title={`Deactivate ${deact?.name}`} sub={`${deact?.leads ?? 0} open leads · 14 follow-ups`}

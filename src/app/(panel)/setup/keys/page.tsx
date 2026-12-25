@@ -33,10 +33,10 @@ export default function Keys() {
   };
 
   return (
-    <Page title="Sarvam Keys" crumb="Acme Realty / Setup / Sarvam Keys">
+    <Page title="Sarvam API Key" crumb="Acme Realty / Setup / Sarvam API Key">
       <div className="hero row nowrap" style={{ gap: 18 }}>
         <span style={{ display: "inline-flex" }}><KeyRoundIcon size={36} /></span>
-        <div><h2 style={{ fontSize: 20 }}>Transcription runs on YOUR Sarvam account</h2><p className="small mt8" style={{ opacity: 0.9 }}>Add your own Sarvam API key. Every call recording of your company is sent to Sarvam with your key, so usage stays on your own Sarvam account — LeadPilot never uses its own key for your calls unless you allow it.</p></div>
+        <div><h2 style={{ fontSize: 20 }}>Transcription runs on YOUR Sarvam account</h2><p className="small mt8" style={{ opacity: 0.9 }}>Add your own Sarvam API key. Every call recording of your company is sent to Sarvam with your key, so usage stays on your own Sarvam account.</p></div>
       </div>
       <div className="grid main-side" style={{ gridTemplateColumns: "minmax(0,1fr) 350px" }}>
         <div className="col">
@@ -71,7 +71,7 @@ export default function Keys() {
         </div>
         <div className="col">
           <Card title="If your key stops working">
-            {[["Pause & alert me (recommended)", "Recordings keep saving; transcripts wait until key is fixed, then catch up"], ["Use backup engine (Google STT)", "With your own Google key"], ["Use LeadPilot's key", "Billed by LeadPilot per hour · off by default"]].map(([t, s], i) => (
+            {[["Pause & alert me (recommended)", "Recordings keep saving; transcripts wait until key is fixed, then catch up"], ["Use backup engine (Google STT)", "With your own Google key"]].map(([t, s], i) => (
               <button key={t} className="card" onClick={() => setFallback(i)} style={{ padding: 12, marginBottom: 8, width: "100%", textAlign: "left", cursor: "pointer", borderColor: fallback === i ? "#2b59ff" : undefined }}>
                 <b className="small">{t}</b><div className="xs muted">{s}</div>
               </button>

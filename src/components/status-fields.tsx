@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimePicker } from "./date-time";
 import { useMemo, type ComponentType } from "react";
 import {
   BanknoteIcon, CalendarClockIcon, CalendarIcon, CircleCheckIcon, CircleDotIcon, CirclePauseIcon, CircleXIcon, ClockIcon, FileCheckIcon,
@@ -34,7 +35,7 @@ export const prettyDate = (v: string) => {
 
 export function useQuickTimes() {
   return useMemo(() => {
-    const now = new Date();
+    const now = new Date(2026, 11, 20, 15); // the demo clock, see lead-meta.ts
     const at = (days: number, h: number) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return toInput(d); };
     const inHour = new Date(now.getTime() + 3600_000); inHour.setSeconds(0, 0);
     return [
@@ -55,11 +56,7 @@ export function FieldInput({ field, value, onChange }: { field: StatusField; val
         <div className="row" style={{ gap: 6 }}>
           {times.map((t) => <button key={t.label} type="button" className={`chip ${value === t.value ? "on" : ""}`} style={{ padding: "7px 12px" }} onClick={() => onChange(t.value)}>{t.label}</button>)}
         </div>
-        <div className="row mt8" style={{ gap: 10 }}>
-          <CalendarClockIcon size={18} color="var(--primary)" />
-          <input className="input" type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} style={{ maxWidth: 240 }} />
-          {value && <b className="small" style={{ color: "var(--primary)" }}>{prettyDate(value)}</b>}
-        </div>
+        <div className="mt8 dtp-inline"><DateTimePicker value={value} onChange={onChange} /></div>
       </div>
     );
   }

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Page } from "@/components/shell";
 import { StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/interactive";
 import { UploadRecordingModal } from "@/components/lead-modals";
 import { HourglassIcon, NotebookPenIcon, PlayIcon, UploadIcon } from "lucide-react";
 import { NoResults, SearchBox, matches } from "@/components/search";
+import { Pagination } from "@/components/pagination";
 
 const INIT = [
   { id: "1", name: "Ravi Kulkarni", mobile: "98xxxx4410", status: "interested", last: "Today 04:12 pm", rec: "upload" as string },
@@ -24,16 +25,22 @@ export default function MyLeads() {
   const [q, setQ] = useState("");
   const shown = rows.filter((r) => matches(q, ...Object.values(r).filter((v) => typeof v === "string") as string[]));
   const [open, setOpen] = useState<(typeof INIT)[number] | null>(INIT[0]);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(0), [q]);
+  const paged = shown.slice(page * pageSize, (page + 1) * pageSize);
   return (
     <Page title="My Leads" actions={<Link href="/uploads" className="btn sm"><UploadIcon size={14} /> Upload recordings</Link>}>
       <div className="list-tools"><SearchBox value={q} onChange={setQ} placeholder="Search my leads by name, phone or status" /><span className="small muted">Leads that need a recording show “Upload recording”.</span></div>
-      <div className="card flush">
+      <div className="card flush list-fill">
+        <div className="tbl-wrap tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Lead</th><th>Status</th><th>Assigned to</th><th>Last update</th><th>Recording</th><th>Action</th></tr></thead>
+          <thead><tr><th className="lv-sn">#</th><th>Lead</th><th>Status</th><th>Assigned to</th><th>Last update</th><th>Recording</th><th>Action</th></tr></thead>
           <tbody>
-            {shown.length === 0 && <NoResults q={q} onClear={() => setQ("")} colSpan={6} />}
-            {shown.map((r) => (
+            {shown.length === 0 && <NoResults q={q} onClear={() => setQ("")} colSpan={7} />}
+            {paged.map((r, i) => (
               <tr key={r.id}>
+                <td className="lv-sn">{page * pageSize + i + 1}</td>
                 <td><b>{r.name}</b><div className="sub">{r.mobile}</div></td>
                 <td><StatusBadge id={r.status} /></td><td>Sneha Iyer</td><td>{r.last}</td>
                 <td>
@@ -48,6 +55,10 @@ export default function MyLeads() {
             ))}
           </tbody>
         </table>
+        </div>
+        {shown.length > 0 && (
+          <Pagination sticky={false} page={page} pageSize={pageSize} total={shown.length} onPage={setPage} onPageSize={setPageSize} />
+        )}
       </div>
       {open && (
         <UploadRecordingModal lead={open} onClose={() => setOpen(null)} onSave={() => {

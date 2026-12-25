@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightIcon, CornerDownLeftIcon, MegaphoneIcon, SearchIcon, UserIcon, UsersIcon } from "lucide-react";
-import { ALL_LEADS, CAMPAIGNS, CLIENTS, LEAD_EMAILS, SAMPLE_LEADS, statusById, type Lead } from "@/lib/data";
+import { ALL_LEADS, CAMPAIGNS, campaignLeadsHref, CLIENTS, LEAD_EMAILS, SAMPLE_LEADS, statusById, type Lead } from "@/lib/data";
 import { useLeadView } from "./lead-view";
 import { CLIENT_NAV, SUPER_NAV, visible } from "@/lib/nav";
 import type { DemoUser } from "@/lib/auth";
@@ -39,7 +39,7 @@ export function CommandSearch({ user, open, onClose }: { user: DemoUser; open: b
       const st = statusById(l.status);
       return { id: `l-${l.id}`, group: "Leads", title: l.name, sub: `+91 ${l.mobile} · ${l.campaign}`, href: `/leads/${l.id}`, icon: <UserIcon size={16} />, badge: { text: st.name, color: st.color }, lead: l };
     });
-    const camps: Item[] = isAgent ? [] : CAMPAIGNS.filter((c) => q && matches(q, c.name)).map((c) => ({ id: `cm-${c.id}`, group: "Campaigns", title: c.name, sub: `${c.total.toLocaleString("en-IN")} leads`, href: `/campaigns/${c.id}`, icon: <MegaphoneIcon size={16} /> }));
+    const camps: Item[] = isAgent ? [] : CAMPAIGNS.filter((c) => q && matches(q, c.name)).map((c) => ({ id: `cm-${c.id}`, group: "Campaigns", title: c.name, sub: `${c.total.toLocaleString("en-IN")} leads`, href: campaignLeadsHref(c.name), icon: <MegaphoneIcon size={16} /> }));
     const people: Item[] = isAgent ? [] : PEOPLE.filter((p) => q && matches(q, p)).map((p) => ({ id: `u-${p}`, group: "People", title: p, sub: "Team member", href: "/users", icon: <UsersIcon size={16} /> }));
     return [...leads.slice(0, 6), ...camps.slice(0, 3), ...people.slice(0, 3), ...pageItems.slice(0, q ? 5 : 8)];
   }, [q, isSuper, isAgent, user.name, user.role]);

@@ -87,6 +87,8 @@ export const META_ONLY_CAMPAIGNS: Campaign[] = [
   { id: "meta-brand-reels", name: "Brand Awareness – Reels", counts: {}, total: 0, meta: { campaignId: "120211004410", status: "Active", objective: "Awareness", metaLeads: 0, on: ["ig"] } },
 ];
 
+/** All Leads, already filtered to one campaign (and optionally one status). */
+export const campaignLeadsHref = (name: string, status?: string) => `/leads?campaign=${encodeURIComponent(name)}${status ? `&status=${status}` : ""}`;
 export const campaignById = (id: string) => [...CAMPAIGNS, ...META_ONLY_CAMPAIGNS].find((c) => c.id === id) ?? CAMPAIGNS[3];
 
 export interface Lead {

@@ -1,10 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { matchOption, picksMany, type FieldShape } from "./field-types";
 
 /**
- * Demo-only store for the All Leads table: which columns are hidden, and the Pincode / State
- * entered for leads added in the app. Kept in localStorage.
+ * Demo-only store for the lead fields: the client's own fields and their values, the Pincode / State entered for
+ * leads added in the app, and how All Leads looks (columns, and which filters sit above the table). Kept in localStorage.
  *
  * Pincode and State are fixed lead columns. They come from Meta's standard form questions
  * (`zip_code` / `post_code` and `state`) when the client's form asks them, from an Excel import, or are typed in.
@@ -26,13 +27,12 @@ export const BUILTIN_COLUMNS = [
   { id: "assigned", label: "Assigned to" },
 ] as const;
 
-/** A field the client made themselves (from Import, Add lead or the Columns menu), e.g. "Budget". */
-export type CustomFieldType = "text" | "number" | "date" | "choice";
-export interface CustomField {
-  id: string; label: string; type: CustomFieldType; options?: string[];
+/** A field the client made themselves (Setup → Customer Fields, Import or Add lead), e.g. "Budget". Kinds: field-types.ts */
+export interface CustomField extends FieldShape {
+  id: string; label: string;
   /** telecaller can't save the lead update while this is empty */
   required?: boolean;
-  /** hidden from Add lead / Update (old values are kept) */
+  /** switched off: not in the forms, the table or the filters (saved values are kept) */
   off?: boolean;
   /** section it sits in, e.g. "Address" → shown as Address › City. Empty = "Other details" */
   group?: string;
@@ -40,9 +40,20 @@ export interface CustomField {
 /** Built-in Pincode and State always sit in this section. */
 export const ADDRESS = "Address";
 export const OTHER = "Other details";
-export const CUSTOM_TYPES: { value: CustomFieldType; label: string }[] = [
-  { value: "text", label: "Text" }, { value: "number", label: "Number" }, { value: "date", label: "Date" }, { value: "choice", label: "Pick one" },
+/** Pincode and State behave like the client's own text fields in the filters */
+export const PLACE_FIELDS: CustomField[] = [
+  { id: "pincode", label: "Pincode", type: "text", group: ADDRESS }, { id: "state", label: "State", type: "text", group: ADDRESS },
 ];
+
+/** Filters every client has on All Leads (what each one offers: builtin-filters.ts). The client's own fields add one each, see leadFilters(). team = not for telecallers */
+export const BUILTIN_FILTERS: { id: string; label: string; team?: boolean }[] = [
+  { id: "status", label: "Status" }, { id: "campaign", label: "Campaign" }, { id: "added", label: "Added" }, { id: "followup", label: "Follow-up" },
+  { id: "activity", label: "Activity" }, { id: "calls", label: "Calls" }, { id: "recording", label: "Recording" },
+  { id: "remark", label: "Last remark" }, { id: "platform", label: "Platform" }, { id: "email", label: "Email" },
+  { id: "assigned", label: "Assigned", team: true }, { id: "team", label: "Team", team: true }, { id: "branch", label: "Branch", team: true }, { id: "role", label: "Role", team: true },
+];
+/** above the table until the client chooses */
+const TOP_FILTERS = ["campaign", "assigned", "added", "followup"];
 
 export const INDIAN_STATES = [
   "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana",
@@ -64,6 +75,8 @@ interface Store {
   groups: string[];
   /** order of the table columns (built-in ids and custom field ids); empty = default order */
   order: string[];
+  /** filters shown above the All Leads table, in order; not set = the usual four. "More filters" has all of them */
+  top?: string[];
 }
 
 const ADDRESS_FIELDS: CustomField[] = [
@@ -72,14 +85,14 @@ const ADDRESS_FIELDS: CustomField[] = [
   { id: "cf-city", label: "City", type: "text", group: ADDRESS },
 ];
 const REQ_FIELDS: CustomField[] = [
-  { id: "cf-budget", label: "Budget", type: "text", group: "Requirement" },
-  { id: "cf-ptype", label: "Property type", type: "choice", options: ["1 BHK", "2 BHK", "3 BHK", "Villa", "Plot"], group: "Requirement" },
+  { id: "cf-budget", label: "Budget", type: "amount", group: "Requirement" },
+  { id: "cf-ptype", label: "Property type", type: "dropdown", options: ["1 BHK", "2 BHK", "3 BHK", "Villa", "Plot"], group: "Requirement" },
   { id: "cf-location", label: "Preferred location", type: "text", group: "Requirement" },
 ];
 
 /** extra columns start hidden; turn them on from the Columns button */
 const DEFAULTS: Store = {
-  hidden: ["email", "platform", "remarks", "pincode"],
+  hidden: ["email", "platform", "remarks", "pincode", "cf-house", "cf-area"],
   values: {},
   custom: [...ADDRESS_FIELDS, ...REQ_FIELDS],
   extra: {
@@ -112,39 +125,40 @@ function read(): Store {
       cache = { ...DEFAULTS, ...old, ...JSON.parse(saved ?? "{}") };
     }
   } catch { cache = DEFAULTS; }
+  // "Pick one" fields made before the other kinds came are dropdowns now
+  if (cache!.custom.some((f) => (f.type as string) === "choice")) cache = { ...cache!, custom: cache!.custom.map((f) => ((f.type as string) === "choice" ? { ...f, type: "dropdown" as const } : f)) };
   return cache!;
 }
-/** every column id in the order the table shows them (new fields go to the end, before "Assigned to") */
+/** every column id in the order the table shows them (new fields go to the end, before "Assigned to"; switched-off fields have none) */
 export function columnOrder(st: Pick<Store, "custom" | "order">): string[] {
-  const all = [...BUILTIN_COLUMNS.filter((c) => c.id !== "assigned").map((c) => c.id as string), ...st.custom.map((c) => c.id), "assigned"];
+  const all = [...BUILTIN_COLUMNS.filter((c) => c.id !== "assigned").map((c) => c.id as string), ...st.custom.filter((c) => !c.off).map((c) => c.id), "assigned"];
   const kept = (st.order ?? []).filter((id) => all.includes(id));
   const missing = all.filter((id) => !kept.includes(id));
   const at = kept.indexOf("assigned");
   if (at < 0) return [...kept, ...missing];
   return [...kept.slice(0, at), ...missing.filter((id) => id !== "assigned"), ...kept.slice(at)];
 }
-/** swap a column with its neighbour in the list the person sees */
-export function moveColumn(list: string[], id: string, dir: -1 | 1) {
-  const i = list.indexOf(id); const j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return;
-  const full = columnOrder(read());
-  const a = full.indexOf(list[i]); const b = full.indexOf(list[j]);
-  [full[a], full[b]] = [full[b], full[a]];
-  saveLeadCols({ order: full });
+/** Save the order of the columns as the person sees them (a column they don't have, e.g. "Assigned to" for a telecaller, keeps its place). */
+export function saveColumnOrder(list: string[]) {
+  const next = [...list];
+  columnOrder(read()).forEach((id, i) => { if (!list.includes(id)) next.splice(i, 0, id); });
+  saveLeadCols({ order: next });
 }
 export function saveLeadCols(patch: Partial<Store>) {
   cache = { ...read(), ...patch };
   localStorage.setItem(KEY, JSON.stringify(cache));
   listeners.forEach((l) => l());
 }
+/** the field with this name in this section, if there is one */
+export const fieldNamed = (st: Pick<Store, "custom">, label: string, group = "") =>
+  st.custom.find((f) => f.label.trim().toLowerCase() === label.trim().toLowerCase() && (f.group ?? "") === group.trim());
 /** Make a new field (or return the one with the same name). */
-export function addCustomField(label: string, type: CustomFieldType = "text", options?: string[], group = ""): CustomField {
+export function addCustomField(label: string, shape: FieldShape = { type: "text" }, group = ""): CustomField {
   const st = read();
-  const name = label.trim();
   const g = group.trim();
-  const same = st.custom.find((f) => f.label.toLowerCase() === name.toLowerCase() && (f.group ?? "") === g);
+  const same = fieldNamed(st, label, g);
   if (same) return same;
-  const f: CustomField = { id: `cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label: name, type, options: type === "choice" ? options ?? [] : undefined, group: g || undefined };
+  const f: CustomField = { id: `cf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label: label.trim(), ...shape, group: g || undefined };
   saveLeadCols({ custom: [...st.custom, f], groups: g && !st.groups.includes(g) ? [...st.groups, g] : st.groups });
   return f;
 }
@@ -188,11 +202,44 @@ export function moveSection(name: string, dir: -1 | 1) {
 export function removeCustomField(id: string) {
   const st = read();
   const metaMaps = Object.fromEntries(Object.entries(st.metaMaps).map(([form, m]) => [form, Object.fromEntries(Object.entries(m).map(([q, v]) => [q, v === id ? "skip" : v]))]));
-  saveLeadCols({ custom: st.custom.filter((f) => f.id !== id), hidden: st.hidden.filter((h) => h !== id), metaMaps });
+  saveLeadCols({ custom: st.custom.filter((f) => f.id !== id), hidden: st.hidden.filter((h) => h !== id), top: st.top?.filter((t) => t !== id), metaMaps });
 }
 export function updateCustomField(id: string, patch: Partial<CustomField>) {
+  saveLeadCols({ custom: read().custom.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+}
+/** Rename one option of a dropdown / radio / checkbox field; leads that have it get the new name too. */
+export function renameOption(id: string, from: string, to: string) {
   const st = read();
-  saveLeadCols({ custom: st.custom.map((f) => (f.id === id ? { ...f, ...patch, options: (patch.type ?? f.type) === "choice" ? patch.options ?? f.options ?? [] : undefined } : f)) });
+  const f = st.custom.find((x) => x.id === id);
+  if (!f?.options) return;
+  const swap = (v: string) => (matchOption([from], v) ? to : v);
+  const extra = Object.fromEntries(Object.entries(st.extra).map(([lead, vals]) => [lead, vals[id] ? { ...vals, [id]: picksMany(f) ? vals[id].split("\n").map(swap).join("\n") : swap(vals[id]) } : vals]));
+  saveLeadCols({ extra, custom: st.custom.map((x) => (x.id === id ? { ...x, options: f.options!.map((o) => (o === from ? to : o)) } : x)) });
+}
+
+/* ---- filters on All Leads ---- */
+export interface LeadFilter { id: string; label: string; group: string; field?: CustomField }
+/** Every filter there is: about the lead, then one for each field that is switched on (section by section), then about the team. */
+export function leadFilters(st: Pick<Store, "custom" | "groups">, agent = false): LeadFilter[] {
+  const own = sectionsOf(st, true).flatMap((s) => [...s.fields, ...(s.name === ADDRESS ? PLACE_FIELDS : [])].map((f) => ({ id: f.id, label: f.label, group: s.name, field: f })));
+  const builtin = (team: boolean) => BUILTIN_FILTERS.filter((b) => !!b.team === team).map((b) => ({ id: b.id, label: b.label, group: team ? "Team" : "Lead" }));
+  return [...builtin(false), ...own, ...(agent ? [] : builtin(true))];
+}
+/** The ones above the table, in order. "More filters" has every one. */
+export function topFilters(st: Pick<Store, "custom" | "groups" | "top">, agent = false): string[] {
+  const ids = leadFilters(st, agent).map((f) => f.id);
+  return (st.top ?? TOP_FILTERS).filter((id) => ids.includes(id));
+}
+/** Save the filters above the table (ids this person can't see, e.g. "Assigned" for a telecaller, stay as they were). */
+export function saveTopFilters(list: string[], agent = false) {
+  const st = read();
+  const seen = leadFilters(st, agent).map((f) => f.id);
+  saveLeadCols({ top: [...list, ...(st.top ?? TOP_FILTERS).filter((id) => !seen.includes(id) && !list.includes(id))] });
+}
+/** Put one filter above the table, e.g. right after its field was made. */
+export function pinFilter(id: string) {
+  const top = read().top ?? TOP_FILTERS;
+  if (!top.includes(id)) saveLeadCols({ top: [...top, id] });
 }
 /** Move a field up (-1) or down (+1) inside its section. */
 export function moveCustomField(id: string, dir: -1 | 1) {
@@ -229,9 +276,39 @@ const PLACES: Location[] = [
   { pincode: "400703", state: "Maharashtra" }, { pincode: "411045", state: "Maharashtra" }, { pincode: "560066", state: "Karnataka" },
   { pincode: "500081", state: "Telangana" }, { pincode: "380015", state: "Gujarat" }, { pincode: "", state: "" },
 ];
+/** leads that came from Import or Add lead have only what was really entered; the sample leads get demo values */
+const isSample = (leadId: string) => !/^(imp|lead)-/.test(leadId);
 /** Pincode and State of a lead ("" when the form did not ask for them). */
-export function locationOf(store: Store, leadId: string): Location {
-  return store.values[leadId] ?? PLACES[hash(leadId) % PLACES.length];
+export function locationOf(store: Pick<Store, "values">, leadId: string): Location {
+  return store.values[leadId] ?? (isSample(leadId) ? PLACES[hash(leadId) % PLACES.length] : { pincode: "", state: "" });
+}
+
+/* ---- demo values for the ready-made fields, so the sample leads have something to show and filter ---- */
+const TOWN: Record<string, [area: string, city: string]> = {
+  "400069": ["Andheri East", "Mumbai"], "400053": ["Andheri West", "Mumbai"], "400601": ["Naupada", "Thane"], "400703": ["Vashi", "Navi Mumbai"],
+  "411045": ["Baner", "Pune"], "560066": ["Whitefield", "Bengaluru"], "500081": ["Madhapur", "Hyderabad"], "380015": ["Satellite", "Ahmedabad"],
+};
+const BUDGETS = ["₹35 lakh", "₹45 lakh", "₹55 lakh", "₹60 lakh", "₹70 lakh", "₹75 lakh", "₹85 lakh", "₹95 lakh", "₹1.1 Cr", "₹1.3 Cr", "₹1.6 Cr", "₹2.2 Cr"];
+const SPOTS = ["Andheri East", "Powai", "Thane West", "Baner", "Whitefield", "Hinjewadi", "Kharadi", "Gachibowli"];
+function demoValue(st: Pick<Store, "values">, leadId: string, f: CustomField): string {
+  if (!isSample(leadId)) return "";
+  const h = hash(`${leadId}/${f.id}`), some = (share: number) => (h >>> 5) % 100 < share;
+  const pick = (list: string[] = []) => (list.length ? list[(h >>> 13) % list.length] : "");
+  const [area, city] = TOWN[locationOf(st, leadId).pincode] ?? ["", ""];
+  switch (f.id) {
+    case "cf-city": return city;
+    case "cf-area": return some(60) ? area : "";
+    case "cf-house": return some(40) ? `${"ABCD"[h % 4]}-${((h >>> 7) % 14) + 1}0${((h >>> 11) % 8) + 1}` : "";
+    case "cf-budget": return some(72) ? pick(BUDGETS) : "";
+    case "cf-ptype": return some(75) ? pick(f.options) : "";
+    case "cf-location": return some(55) ? pick(SPOTS) : "";
+    default: return "";
+  }
+}
+/** What a lead has in one field, as it was saved. "" = not filled (see field-types.ts for how to read it). */
+export function fieldValue(st: Pick<Store, "values" | "extra">, leadId: string, f: CustomField): string {
+  if (f.id === "pincode" || f.id === "state") return locationOf(st, leadId)[f.id];
+  return st.extra[leadId]?.[f.id] ?? demoValue(st, leadId, f);
 }
 export const isPincode = (v: string) => /^[1-9]\d{5}$/.test(v);
 

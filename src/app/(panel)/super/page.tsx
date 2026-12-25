@@ -49,7 +49,7 @@ export default function SuperDashboard() {
     { icon: AlarmClockIcon, tone: "amber", n: trials.length, text: "Trials ending this week", sub: trials.map((c) => c.name).join(", "), href: one(trials, "/super/clients") },
     { icon: HeartPulseIcon, tone: "red", n: atRisk.length, text: "Clients at risk (health < 50)", sub: atRisk.map((c) => c.name).join(", "), href: "/super/health" },
     { icon: ArmchairIcon, tone: "violet", n: fullSeats.length, text: "Clients almost out of seats", sub: "Good time to offer more users", href: one(fullSeats, "/super/clients") },
-    { icon: PauseCircleIcon, tone: "amber", n: suspended.length, text: "Suspended clients", sub: suspended.map((c) => c.name).join(", "), href: one(suspended, "/super/clients") },
+    { icon: PauseCircleIcon, tone: "amber", n: suspended.length, text: "Panels turned off", sub: suspended.map((c) => c.name).join(", "), href: one(suspended, "/super/clients") },
     { icon: ShieldAlertIcon, tone: "red", n: live.length, text: "Login-as sessions still open", sub: live.map((s) => s.clientName).join(", "), href: "/super/audit" },
   ] as Todo[]).filter((x) => x.n > 0);
 
@@ -61,15 +61,19 @@ export default function SuperDashboard() {
       <Link className="btn sm" href="/super/clients">All clients</Link>
       <Link className="btn primary sm" href="/super/clients/new"><PlusIcon size={14} /> Add client</Link>
     </>}>
-      <div className="cs-tiles">
+      <div className="cs-tiles six">
         <Tile label="Clients" value={fmt(t.clients)} sub={`${t.active} active · ${t.trial} on trial`} tone="blue" />
         <Tile label="Users" value={fmt(used)} sub={`${pctText(used, seats)} of ${fmt(seats)} seats used`} />
         <Tile label="Total leads" value={fmt(t.leads)} sub={`${fmt(t.importedToday)} added today`} />
         <Tile label="Imported this month" value={fmt(t.importedMonth)} sub={pctText(t.importedMonth, t.leads) + " of all leads"} />
-        <Tile label="Calls this month" value={fmt(t.callsMonth)} sub={`${fmt(t.callers)} callers`} />
+        <Tile label="Callers" value={fmt(t.callers)} sub={`${fmt(t.tls)} team leaders · ${t.admins} admins`} />
+        <Tile label="Branches" value={fmt(t.branches)} sub={`${(t.branches / Math.max(1, t.clients)).toFixed(1)} per client`} />
+        <Tile label="Calls this month" value={fmt(t.callsMonth)} sub={t.callers ? `${fmt(Math.round(t.callsMonth / t.callers))} per caller` : undefined} />
         <Tile label="Converted" value={fmt(t.converted)} sub={pctText(t.converted, t.leads) + " of leads"} tone="green" />
+        <Tile label="Overdue follow-ups" value={fmt(t.overdue)} sub="all clients" tone={t.overdue ? "red" : undefined} />
         <Tile label="Open tickets" value={fmt(tickets.filter((x) => x.status !== "Resolved").length)} sub={`${openT.length} need your reply`} tone={openT.length ? "red" : undefined} />
         <Tile label="At-risk clients" value={fmt(atRisk.length)} sub="health below 50" tone={atRisk.length ? "red" : undefined} />
+        <Tile label="Panels off" value={fmt(suspended.length)} sub="turned off by you" />
       </div>
 
       <div className="sd-two">
@@ -95,15 +99,20 @@ export default function SuperDashboard() {
       <div className="sd-three">
         <div className="card cs-card">
           <div className="cs-ch"><b>Leads per client</b><Link className="link xs" href="/super/clients" style={{ marginLeft: "auto" }}>All →</Link></div>
-          <NumBars rows={[...t.rows].sort((a, b) => b.s.leads - a.s.leads).slice(0, 6).map(({ c, s }) => [c.name, s.leads] as [string, number])} color="#8b5cf6" />
+          <NumBars rows={[...t.rows].sort((a, b) => b.s.leads - a.s.leads).slice(0, 10).map(({ c, s }) => [c.name, s.leads] as [string, number])} color="#8b5cf6" />
         </div>
         <div className="card cs-card">
-          <div className="cs-ch"><b>Clients by plan</b></div>
+          <div className="cs-ch"><b>Where leads came from</b><span className="xs muted">all clients</span></div>
+          <NumBars rows={t.sources} />
+          <div className="cs-ch" style={{ marginTop: 16 }}><b>Clients by plan</b></div>
           <NumBars rows={plans} />
-          <div className="cs-ch" style={{ marginTop: 16 }}><b>Setup requests</b><Link className="link xs" href="/super/requests" style={{ marginLeft: "auto" }}>Open →</Link></div>
-          <NumBars rows={funnel} color="#10b981" />
         </div>
-        <Card title="New clients per month"><div className="vbars">{NEW_CLIENTS.map(([m, v]) => <div key={m}><em>{v}</em><span className="b" style={{ height: `${(v / max) * 100}%` }} />{m}</div>)}</div></Card>
+        <div className="card cs-card">
+          <div className="cs-ch"><b>Setup requests</b><Link className="link xs" href="/super/requests" style={{ marginLeft: "auto" }}>Open →</Link></div>
+          <NumBars rows={funnel} color="#10b981" />
+          <div className="cs-ch" style={{ marginTop: 16 }}><b>New clients per month</b></div>
+          <div className="vbars">{NEW_CLIENTS.map(([m, v]) => <div key={m}><em>{v}</em><span className="b" style={{ height: `${(v / max) * 100}%` }} />{m}</div>)}</div>
+        </div>
       </div>
 
       <Card title="Clients needing attention" sub="Lowest health first" right={<Link className="link small" href="/super/health">All health →</Link>} flush>

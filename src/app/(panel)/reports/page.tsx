@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { AlarmClockIcon, CalendarClockIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FilterXIcon, ListIcon, MailIcon, PhoneCallIcon, UsersIcon, type LucideIcon } from "lucide-react";
+import { AlarmClockIcon, CalendarClockIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FilterXIcon, ListIcon, MailIcon, PhoneCallIcon, UsersIcon, ZapIcon, type LucideIcon } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Avatar, Card, HBars } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { useToast } from "@/components/interactive";
 import { Select } from "@/components/select";
 import { AGENTS, CAMPAIGNS } from "@/lib/data";
 import { BUILTIN_COLUMNS, useLeadCols } from "@/lib/lead-fields";
 import { useStatusConfig } from "@/lib/status-config";
 
-const DAYS: [string, number][] = [["Mon", 1210], ["Tue", 1342], ["Wed", 1188], ["Thu", 1405], ["Fri", 1381], ["Sat", 980], ["Sun", 420]];
 const PERIODS = [
   { value: "today", label: "Today", f: 0.03 }, { value: "yesterday", label: "Yesterday", f: 0.03 }, { value: "7d", label: "Last 7 days", f: 0.2 },
   { value: "month", label: "This month", f: 0.6 }, { value: "lastmonth", label: "Last month", f: 1 }, { value: "custom", label: "Custom range", f: 0.4 },
@@ -23,13 +22,22 @@ const KINDS: { id: Kind; label: string; sub: string; icon: LucideIcon; base: num
   { id: "agents", label: "Agent performance", sub: "one row per person", icon: UsersIcon, base: 8, cols: ["Agent", "Team lead", "Leads", "Calls", "Talk time", "Interested", "Won", "Overdue", "First call time"] },
 ];
 const FORMATS = [{ id: "xlsx", label: "Excel", icon: FileSpreadsheetIcon }, { id: "csv", label: "CSV", icon: FileTextIcon }, { id: "pdf", label: "PDF", icon: FileTextIcon }] as const;
+// one-click common exports every client needs
+type Quick = { label: string; sub: string; kind: Kind; period?: string; status?: string[]; follow?: string; rec?: string };
+const QUICK: Quick[] = [
+  { label: "This month's leads", sub: "all leads added this month", kind: "leads", period: "month" },
+  { label: "Interested leads", sub: "ready to follow up", kind: "leads", status: ["interested"] },
+  { label: "Overdue follow-ups", sub: "missed, need a call", kind: "followups", follow: "overdue" },
+  { label: "Calls with recording", sub: "audio + transcript links", kind: "calls", rec: "yes" },
+  { label: "Agent performance", sub: "one row per telecaller", kind: "agents", period: "month" },
+];
 
 export default function Reports() {
   const toast = useToast();
   const { statuses } = useStatusConfig();
   const lf = useLeadCols();
   // page filters
-  const [period, setPeriod] = useState("7d");
+  const [period, setPeriod] = useState("month");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [branch, setBranch] = useState("All");
@@ -55,14 +63,20 @@ export default function Reports() {
 
   const pf = PERIODS.find((p) => p.value === period)!.f;
   const f = pf * (branch === "All" ? 1 : 0.5) * (team === "All" ? 1 : 0.34) * (agent === "All" ? 1 : 0.14) * (campaign === "All" ? 1 : 0.3) * (platform === "All" ? 1 : 0.55);
-  const s = (n: number) => Math.round(n * f);
   const ef = (sts.length ? sts.length / Math.max(1, statuses.filter((x) => x.active).length) : 1) * (follow === "any" ? 1 : 0.2) * (rec === "any" ? 1 : 0.5) * (miss === "any" ? 1 : 0.35);
   const rows = kind === "agents" ? (agent === "All" ? AGENTS.length : 1) : Math.max(0, Math.round(k.base * f * ef));
-  const pageFiltered = period !== "7d" || branch !== "All" || team !== "All" || agent !== "All" || campaign !== "All" || platform !== "All";
-  const clearPage = () => { setPeriod("7d"); setFrom(""); setTo(""); setBranch("All"); setTeam("All"); setAgent("All"); setCampaign("All"); setPlatform("All"); };
+  const pageFiltered = period !== "month" || branch !== "All" || team !== "All" || agent !== "All" || campaign !== "All" || platform !== "All";
+  const clearPage = () => { setPeriod("month"); setFrom(""); setTo(""); setBranch("All"); setTeam("All"); setAgent("All"); setCampaign("All"); setPlatform("All"); };
+  const clearExport = () => { setSts([]); setFollow("any"); setRec("any"); setMiss("any"); setOff([]); };
   const picked = cols.filter((c) => !off.includes(c));
-  const max = Math.max(...DAYS.map((d) => d[1]));
   const periodLabel = period === "custom" ? `${from || "…"} to ${to || "today"}` : PERIODS.find((p) => p.value === period)!.label;
+
+  const applyQuick = (q: Quick) => {
+    setKind(q.kind); setOff([]);
+    setSts(q.status ?? []); setFollow(q.follow ?? "any"); setRec(q.rec ?? "any"); setMiss("any");
+    if (q.period) setPeriod(q.period);
+    toast({ title: q.label, sub: "Ready below — pick columns & download" });
+  };
 
   const doExport = () => {
     const name = `${kind}_${period}.${format}`;
@@ -71,8 +85,8 @@ export default function Reports() {
   };
 
   return (
-    <Page title="Reports" crumb="Acme Realty / Insights / Reports">
-      {/* page filters: apply to numbers, charts and the export */}
+    <Page title="Reports" crumb="Acme Realty / Export data">
+      {/* page filters: apply to the row count and the export */}
       <div className="card lv-toolbar">
         <div className="lv-filters">
           <Select label="Period" value={period} onChange={setPeriod} options={PERIODS.map(({ value, label }) => ({ value, label }))} />
@@ -92,14 +106,19 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="db-kpis">
-        {([["Leads", 9840 * 5, "#4f46e5"], ["Calls", 7926 * 5, "#2563eb"], ["Connected", 4836 * 5, "#0d9488"], ["Interested", 1204 * 5, "#16a34a"], ["Follow-ups done", 3120 * 5, "#7c3aed"], ["Overdue", 38 * 5, "#dc2626"]] as const).map(([l, v, c]) => (
-          <div key={l} className="db-kpi" style={{ ["--c" as string]: c }}><span className="db-kpi-v" style={{ gridColumn: "1 / -1", color: c }}>{s(v).toLocaleString("en-IN")}</span><span className="db-kpi-l" style={{ gridColumn: "1 / -1" }}>{l}</span></div>
+      {/* one-click common exports */}
+      <div className="rp-quick">
+        <span className="rp-quick-l"><ZapIcon size={14} /> Quick export</span>
+        {QUICK.map((q) => (
+          <button key={q.label} className="rp-qbtn" onClick={() => applyQuick(q)}>
+            <b className="small">{q.label}</b>
+            <span className="xs muted">{q.sub}</span>
+          </button>
         ))}
       </div>
 
       {/* export builder */}
-      <Card title={<span className="row" style={{ gap: 6 }}><DownloadIcon size={16} /> Export a report</span>} sub={`${periodLabel} · uses the filters above`}>
+      <Card title={<span className="row" style={{ gap: 6 }}><DownloadIcon size={16} /> Build an export</span>} sub={`${periodLabel} · uses the filters above`}>
         <div className="rp-kinds">
           {KINDS.map((x) => (
             <button key={x.id} className={`rp-kind ${kind === x.id ? "on" : ""}`} onClick={() => { setKind(x.id); setOff([]); }}>
@@ -143,13 +162,14 @@ export default function Reports() {
           <div className="rp-side">
             <div className="xs muted">Rows in this export</div>
             <div className="rp-rows">{rows.toLocaleString("en-IN")}</div>
-            <div className="xs muted" style={{ marginBottom: 10 }}>{k.label} · {periodLabel}</div>
+            <div className="xs muted" style={{ marginBottom: 10 }}>{k.label} · {picked.length} columns · {periodLabel}</div>
             <div className="seg" style={{ width: "100%" }}>
               {FORMATS.map((x) => <button key={x.id} className={format === x.id ? "on" : ""} style={{ flex: 1 }} onClick={() => setFormat(x.id)}>{x.label}</button>)}
             </div>
             <button className="btn primary mt12" style={{ width: "100%", justifyContent: "center", padding: "10px" }} disabled={!rows || !picked.length} onClick={doExport}><DownloadIcon size={15} /> Download</button>
             <button className="btn sm mt8" style={{ width: "100%", justifyContent: "center" }} disabled={!rows} onClick={() => toast({ title: "Report sent to your email", sub: `${k.label} · ${rows.toLocaleString("en-IN")} rows` })}><MailIcon size={14} /> Email it to me</button>
             <button className="btn sm mt8" style={{ width: "100%", justifyContent: "center" }} onClick={() => toast({ title: "Scheduled", sub: `${k.label} report every Monday 9 AM · emailed to admins` })}><AlarmClockIcon size={14} /> Every Monday</button>
+            <button className="link xs mt8" style={{ width: "100%", textAlign: "center" }} onClick={clearExport}>Reset columns & filters</button>
           </div>
         </div>
 
@@ -159,21 +179,6 @@ export default function Reports() {
             <div key={r.name + i} className="row small" style={{ gap: 8 }}><FileSpreadsheetIcon size={14} color="var(--green)" /><span>{r.name}</span><span className="xs muted">{r.rows.toLocaleString("en-IN")} rows · {r.when}</span><button className="link xs ml-auto" onClick={() => toast({ title: `${r.name} downloaded` })}>Download</button></div>
           ))}
         </div>
-      </Card>
-
-      <div className="grid g2">
-        <Card title="Calls per day">
-          <div className="vbars">{DAYS.map(([d, v]) => <div key={d}><em>{s(v * 5)}</em><span className="b" style={{ height: `${(v / max) * 100}%` }} />{d}</div>)}</div>
-        </Card>
-        <Card title="Leads by status" sub="your own statuses">
-          <HBars suffix="" rows={statuses.filter((x) => x.active).map((x, i) => [x.name, s([8120, 4400, 2100, 9870, 6240, 900, 7980, 300][i % 8])] as [string, number])} />
-        </Card>
-      </div>
-      <Card title="Agent leaderboard">
-        <table className="tbl">
-          <thead><tr><th>#</th><th>Agent</th><th>Calls</th><th>Talk %</th><th>Won</th><th>First call</th><th>Overdue</th></tr></thead>
-          <tbody>{[...AGENTS].filter((a) => agent === "All" || a.name === agent).sort((a, b) => b.converted - a.converted).map((a, i) => <tr key={a.name}><td>{i + 1}</td><td><div className="row nowrap"><Avatar name={a.name} size="sm" />{a.name}</div></td><td>{s(a.totalCalls * 5)}</td><td>{a.talk}%</td><td>{s(a.converted * 5)}</td><td>{a.firstCall}</td><td>{a.overdue}</td></tr>)}</tbody>
-        </table>
       </Card>
     </Page>
   );

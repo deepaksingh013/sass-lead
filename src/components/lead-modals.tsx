@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Avatar, Badge, Bar, Note, StatusBadge, StatusDot, Transcript } from "./ui";
 import { Chips, Drawer, Modal, Player, Toggle, ToggleRow } from "./interactive";
-import { CAMPAIGNS, GEETA_CALLS, GEETA_TRANSCRIPT, PICK_USERS, RAVI_TRANSCRIPT, RAVI_TRANSCRIPT_EN, STATUSES, type Lead } from "@/lib/data";
+import { CAMPAIGNS, GEETA_CALLS, GEETA_TRANSCRIPT, RAVI_TRANSCRIPT, RAVI_TRANSCRIPT_EN, STATUSES, type Lead } from "@/lib/data";
+import { useTeam } from "@/lib/team";
 import { ArrowLeftRightIcon, CheckIcon, DownloadIcon, PlayIcon, SearchIcon, UploadIcon } from "lucide-react";
 import { Select } from "@/components/select";
 
@@ -57,34 +58,79 @@ export { UpdateLeadModal } from "./update-lead-modal";
 
 /* -------- 34 / 46 · Assign many -------- */
 
-/* -------- 33 · Assign one (popover) -------- */
+/* -------- 33 · Assign one (centered modal with role / team / branch filters) -------- */
 export function AssignOnePopover({ lead, onClose, onDone }: { lead: Lead; onClose: () => void; onDone: (to: string) => void }) {
-  const [to, setTo] = useState("Fatima Khan");
+  const { roles, members } = useTeam();
+  const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? "Member";
+  const roleColor = (id: string) => roles.find((r) => r.id === id)?.color ?? "#64748b";
+  const [to, setTo] = useState(lead.owner ?? "");
   const [q, setQ] = useState("");
-  const users = [...PICK_USERS.filter((u) => ["Priya Sharma", "Fatima Khan", "Sneha Iyer"].includes(u.name)), { name: "Unassigned", pending: 0 }].filter((u) => u.name.toLowerCase().includes(q.toLowerCase()));
+  const [role, setRole] = useState("All");
+  const [team, setTeam] = useState("All");
+  const [branch, setBranch] = useState("All");
+  const statusName = STATUSES.find((s) => s.id === lead.status)?.name;
+
+  const people = members.filter((m) => m.active && m.roleId !== "admin");
+  const roleOpts = ["All", ...roles.filter((r) => r.id !== "admin" && people.some((m) => m.roleId === r.id)).map((r) => r.name)];
+  const teamOpts = ["All", ...Array.from(new Set(people.map((m) => m.team).filter((t) => t && t !== "—")))];
+  const branchOpts = ["All", ...Array.from(new Set(people.map((m) => m.branch).filter(Boolean)))];
+  const list = people.filter((m) =>
+    (role === "All" || roleName(m.roleId) === role) &&
+    (team === "All" || m.team === team) &&
+    (branch === "All" || m.branch === branch) &&
+    m.name.toLowerCase().includes(q.toLowerCase()));
+  const anyFilter = role !== "All" || team !== "All" || branch !== "All";
+  const showUnassigned = "unassigned".includes(q.toLowerCase());
+
   return (
-    <div className="popover" style={{ right: 0, top: "100%" }} onClick={(e) => e.stopPropagation()}>
-      <b>Assign {lead.name}</b>
-      <div className="xs muted">Now with {lead.owner ?? "nobody"} · status {STATUSES.find((s) => s.id === lead.status)?.name}</div>
-      <input className="input mt8" placeholder="🔍 Search user…" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="col mt8" style={{ gap: 6 }}>
-        {users.map((u) => (
-          <button key={u.name} className="card row nowrap" onClick={() => setTo(u.name)} style={{ padding: 8, cursor: "pointer", borderColor: to === u.name ? "#6366f1" : undefined, background: to === u.name ? "#eef2ff" : undefined }}>
-            <Avatar name={u.name[0]} size="sm" />
-            <div style={{ textAlign: "left", flex: 1 }}><div className="small b">{u.name}</div><div className="xs muted">{u.name === "Unassigned" ? "keep in pool" : `Telecaller · ${u.pending} pending`}</div></div>
-            {to === u.name && "✓"}
+    <Modal open onClose={onClose} size="sm"
+      title="Assign lead"
+      sub={<>{lead.name} · now with <b>{lead.owner ?? "nobody"}</b> · {statusName}</>}
+      footer={<>
+        <button className="btn sm ml-auto" onClick={onClose}>Cancel</button>
+        <button className="btn primary sm" disabled={!to || to === lead.owner} onClick={() => onDone(to)}>
+          {to && to !== "Unassigned" ? `Assign to ${to.split(" ")[0]}` : "Assign"}
+        </button>
+      </>}>
+      <div className="input-ico">
+        <SearchIcon size={15} />
+        <input className="input" placeholder="Search by name…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      </div>
+      <div className="assign-filters">
+        <Select label="Role" value={role} onChange={setRole} options={roleOpts} />
+        <Select label="Team" value={team} onChange={setTeam} options={teamOpts} />
+        <Select label="Branch" value={branch} onChange={setBranch} options={branchOpts} />
+        {anyFilter && <button className="link xs" onClick={() => { setRole("All"); setTeam("All"); setBranch("All"); }}>Clear</button>}
+      </div>
+      <div className="assign-count xs muted">{list.length} {list.length === 1 ? "person" : "people"}{anyFilter ? " match" : ""}</div>
+      <div className="assign-list">
+        {list.length === 0 && !showUnassigned && <div className="xs muted" style={{ padding: "8px 2px" }}>No one matches these filters.</div>}
+        {list.map((m) => (
+          <button key={m.id} className={`assign-opt ${to === m.name ? "on" : ""}`} onClick={() => setTo(m.name)}>
+            <Avatar name={m.name} size="sm" />
+            <div className="assign-opt-t">
+              <div className="small b row" style={{ gap: 6 }}>{m.name}{m.leave && <span className="badge t-amber">On leave</span>}</div>
+              <div className="xs muted">
+                <span className="assign-role" style={{ color: roleColor(m.roleId) }}>{roleName(m.roleId)}</span>
+                {m.team && m.team !== "—" ? ` · ${m.team}` : ""} · {m.leads} leads
+              </div>
+            </div>
+            {to === m.name && <CheckIcon size={16} className="assign-opt-ck" />}
           </button>
         ))}
+        {showUnassigned && (
+          <button className={`assign-opt ${to === "Unassigned" ? "on" : ""}`} onClick={() => setTo("Unassigned")}>
+            <Avatar name="U" size="sm" />
+            <div className="assign-opt-t"><div className="small b">Unassigned</div><div className="xs muted">keep in the pool</div></div>
+            {to === "Unassigned" && <CheckIcon size={16} className="assign-opt-ck" />}
+          </button>
+        )}
       </div>
-      <div className="mt8">
-        <ToggleRow on>Keep status {STATUSES.find((s) => s.id === lead.status)?.name}</ToggleRow>
+      <div className="assign-opts">
+        <ToggleRow on>Keep status {statusName}</ToggleRow>
         <ToggleRow on>Move follow-up to new owner</ToggleRow>
       </div>
-      <div className="row mt8" style={{ justifyContent: "flex-end" }}>
-        <button className="btn sm" onClick={onClose}>Cancel</button>
-        <button className="btn primary sm" onClick={() => onDone(to)}>Assign</button>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

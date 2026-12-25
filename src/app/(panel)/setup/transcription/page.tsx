@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Page } from "@/components/shell";
-import { Bar, Card } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { ActionButton, ToggleRow } from "@/components/interactive";
 import { SARVAM_LANGUAGES } from "@/lib/data";
 import { Select } from "@/components/select";
@@ -51,12 +51,11 @@ export default function TranscriptionSettings() {
             <div className="field mt8"><label>Keep recordings &amp; transcripts for</label><Select options={["180 days", "90 days", "1 year"]} /></div>
           </Card>
           <Card title="Usage this month">
-            <div className="row between small"><span>Hours transcribed</span><b>2,240 / 3,000</b></div>
-            <div className="mt8"><Bar pct={75} /></div>
+            <div className="row between small"><span>Hours transcribed</span><b>2,240</b></div>
             <div className="kv mt8"><span>Calls transcribed</span><span>48,120</span></div>
             <div className="kv"><span>Avg ready time</span><span>48 sec</span></div>
             <div className="kv"><span>Skipped (short / silent)</span><span>21,300</span></div>
-            <div className="xs muted mt8">Alert at 80% of plan hours · add 500 hrs anytime</div>
+            <div className="xs muted mt8">Used from your own Sarvam account</div>
           </Card>
           <div className="row">
             <ActionButton toast="Test recording sent to Sarvam" sub="Transcript ready in ~40 sec">Test with a recording</ActionButton>

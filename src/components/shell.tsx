@@ -5,10 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { DemoUser } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/auth";
-import { Bell, Menu, Building2, Check, ChevronDown, ChevronRight, LayoutGrid, LifeBuoy, LogOut, Mail, Search } from "lucide-react";
+import { Bell, Menu, Building2, Check, ChevronDown, ChevronRight, LayoutGrid, LifeBuoy, Lock as LockIcon, LogOut, Mail, Plus, Search, Settings } from "lucide-react";
+import { useFollowUps } from "@/lib/follow-ups";
 import { CLIENT_NAV, SUPER_NAV, visible, type NavItem } from "@/lib/nav";
 import { MY_COMPANY, newForClient, useTickets } from "@/lib/tickets";
-import { MY_CLIENT_ID, canOpen, useClients } from "@/lib/clients";
+import { MY_CLIENT_ID, canOpen, isPanelOff, useClients } from "@/lib/clients";
 import { useSetupRequests } from "@/lib/setup-requests";
 import { ImpCtx, type Imp } from "./imp";
 import { SupportBanner, backToSuperAdmin } from "./support-session";
@@ -28,7 +29,7 @@ export function Shell({ user, imp = null, children }: { user: DemoUser; imp?: Im
       <div className={`shell ${navOpen ? "nav-open" : ""}`}>
         <Sidebar user={user} imp={imp} />
         {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
-        <LeadViewProvider><div className="main">{imp && <SupportBanner imp={imp} />}<TopBar user={user} imp={imp} onMenu={() => setNavOpen(true)} />{children}</div></LeadViewProvider>
+        <PanelGate user={user} imp={imp}><LeadViewProvider><div className="main">{imp && <SupportBanner imp={imp} />}<TopBar user={user} imp={imp} onMenu={() => setNavOpen(true)} />{children}</div></LeadViewProvider></PanelGate>
       </div>
     </UserCtx.Provider></ImpCtx.Provider>
   );
@@ -43,6 +44,23 @@ function isActive(path: string, href: string, all: string[]) {
 
 const NAV_KEY = "lp_nav_folded_v1";
 
+/** Super Admin switched this client's panel off: their team sees only this (Super Admin's own "Login as" still works) */
+function PanelGate({ user, imp, children }: { user: DemoUser; imp: Imp | null; children: ReactNode }) {
+  const client = useClients().find((c) => c.id === MY_CLIENT_ID);
+  if (user.role === "super" || imp || !isPanelOff(client)) return children;
+  return (
+    <div className="gate" role="alertdialog" aria-label="Panel is off">
+      <div className="card gate-box">
+        <span className="gate-ic"><LockIcon size={22} /></span>
+        <h2>Your panel is turned off</h2>
+        <p className="muted">Contact LeadPilot to turn it on again. Your leads and data are safe.</p>
+        <a className="btn primary" href="mailto:support@leadpilot.app">support@leadpilot.app</a>
+        <button type="button" className="link small" onClick={() => { document.cookie = `${SESSION_COOKIE}=; path=/; max-age=0`; window.location.href = "/login"; }}>Sign out</button>
+      </div>
+    </div>
+  );
+}
+
 function Sidebar({ user, imp }: { user: DemoUser; imp: Imp | null }) {
   const path = usePathname();
   const isSuper = user.role === "super";
@@ -50,13 +68,15 @@ function Sidebar({ user, imp }: { user: DemoUser; imp: Imp | null }) {
   const tickets = useTickets();
   const requests = useSetupRequests();
   const clientList = useClients();
+  const follow = Object.values(useFollowUps());
   const live: Record<string, Pick<NavItem, "count" | "tone">> = isSuper
     ? {
         "/super/tickets": { count: tickets.filter((t) => t.status === "Open").length, tone: "red" },
         "/super/requests": { count: requests.filter((r) => r.status === "New").length, tone: "blue" },
         "/super/health": { count: clientList.filter((c) => c.health < 50).length, tone: "amber" },
       }
-    : { "/support": { count: tickets.filter((t) => t.client === MY_COMPANY && t.by.email === user.email && newForClient(t)).length, tone: "blue" } };
+    : { "/follow-ups": { count: follow.filter((f) => f.today).length, tone: "blue" }, "/overdue": { count: follow.filter((f) => f.overdue).length, tone: "red" },
+        "/support": { count: tickets.filter((t) => t.client === MY_COMPANY && t.by.email === user.email && newForClient(t)).length, tone: "blue" } };
   // the client only sees what Super Admin turned on for them
   const myClient = clientList.find((c) => c.id === (imp?.clientId ?? MY_CLIENT_ID));
   const sections = (isSuper ? SUPER_NAV : CLIENT_NAV)
@@ -174,9 +194,12 @@ function TopBar({ user, imp, onMenu }: { user: DemoUser; imp: Imp | null; onMenu
         <div className="pop-wrap">
           <button className="topbar-btn" onClick={() => toggle("branch")}><Building2 size={16} /><span>{branch}</span><ChevronDown size={14} /></button>
           {open === "branch" && (
-            <div className="menu pop" style={{ minWidth: 220 }}>
+            <div className="menu pop" style={{ minWidth: 230 }}>
               <div className="pop-title">Show data for</div>
               {BRANCH_LIST.map((b) => <button key={b} onClick={() => { setBranch(b); setOpen(null); }}>{b === branch ? <Check size={14} /> : <span style={{ width: 14 }} />} {b}</button>)}
+              <div className="pop-div" />
+              <Link href="/branches" className="pop-act" onClick={() => setOpen(null)}><Plus size={14} /> Add a branch</Link>
+              <Link href="/branches" className="pop-act" onClick={() => setOpen(null)}><Settings size={14} /> Manage branches</Link>
             </div>
           )}
         </div>

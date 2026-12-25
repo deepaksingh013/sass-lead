@@ -6,7 +6,9 @@ import { useUser } from "./shell";
 import { Modal } from "./interactive";
 import { CAMPAIGNS, PICK_USERS, type Lead } from "@/lib/data";
 import { ADDRESS, INDIAN_STATES, isPincode, saveExtra, sectionsOf, stateFromPincode, useLeadCols } from "@/lib/lead-fields";
-import { CustomFieldInput, NewFieldForm } from "./custom-fields";
+import { badValue, cleanValue, isFilled, isYesNo } from "@/lib/field-types";
+import { keepFiles } from "@/lib/lead-files";
+import { CustomFieldInput, NewFieldForm, isWide } from "./custom-fields";
 import { Select } from "@/components/select";
 
 /** Simple "Add lead" form. Agents' leads are assigned to themselves. */
@@ -29,12 +31,15 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
   const digits = mobile.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
   const validMobile = /^[6-9]\d{9}$/.test(digits);
   const badPin = !!pincode && !isPincode(pincode);
-  const ready = name.trim().length > 1 && validMobile && !badPin;
+  const own = sections.flatMap((x) => x.fields);
+  const wrong = (id: string) => { const f = own.find((x) => x.id === id); return f ? badValue(f, extra[id] ?? "") : ""; };
+  const need = own.find((f) => f.required && !isFilled(f, extra[f.id] ?? ""));
+  const ready = name.trim().length > 1 && validMobile && !badPin && !need && !own.some((f) => wrong(f.id));
 
   const save = () => {
     const id = `lead-${Date.now().toString(36)}`;
-    const filled = Object.fromEntries(Object.entries(extra).filter(([, v]) => v.trim()));
-    if (Object.keys(filled).length) saveExtra(id, filled);
+    const filled = Object.fromEntries(own.map((f) => [f.id, cleanValue(f, extra[f.id] ?? "")]).filter(([, v]) => v));
+    if (Object.keys(filled).length) { keepFiles(own.filter((f) => f.type === "file" && filled[f.id]).map((f) => filled[f.id])); saveExtra(id, filled); }
     onAdd({
       id, name: name.trim(), mobile: `${digits.slice(0, 2)}xxxx${digits.slice(-4)}`, campaign, status: "new",
       owner: owner || null, role: owner ? "Telecaller" : "", activity: "Just now", activitySub: "Added manually", recordings: 0,
@@ -43,7 +48,7 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
 
   return (
     <Modal open={open} onClose={onClose} size="sm" title="Add lead" sub="A customer who called, walked in or was referred"
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ready} onClick={save}><UserPlusIcon size={15} /> Add lead</button></>}>
+      footer={<>{name.trim() && validMobile && need && <span className="small muted">Fill “{need.label}”</span>}<button className="btn ml-auto" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ready} onClick={save}><UserPlusIcon size={15} /> Add lead</button></>}>
       <div className="col" style={{ gap: 12 }}>
         <div className="field"><label>Name *</label>
           <div className="row nowrap" style={{ gap: 8 }}><UserIcon size={16} color="var(--muted)" /><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer name" /></div>
@@ -73,7 +78,8 @@ export function AddLeadModal({ open, onClose, onAdd }: { open: boolean; onClose:
               <b className="al-sec-h">{sec.name}</b>
               <div className="grid g2">
                 {sec.fields.map((f) => (
-                  <div key={f.id} className="field"><label>{f.label}{f.required && <span style={{ color: "var(--red)" }}> *</span>}</label><CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} /></div>
+                  <div key={f.id} className={`field ${isWide(f) ? "wide" : ""}`}><label>{f.label}{f.required && !isYesNo(f) && <span style={{ color: "var(--red)" }}> *</span>}</label><CustomFieldInput field={f} value={extra[f.id] ?? ""} onChange={(v) => setExtra({ ...extra, [f.id]: v })} />
+                    {wrong(f.id) && <div className="xs" style={{ color: "var(--red)" }}>{wrong(f.id)}</div>}</div>
                 ))}
                 {isAddr && (<>
                   <div className="field"><label>Pincode</label>

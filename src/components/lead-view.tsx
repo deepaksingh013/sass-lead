@@ -2,17 +2,23 @@
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import {
-  AlarmClockIcon, AlertCircleIcon, CalendarClockIcon, ClockIcon, MailIcon, MapPinIcon, MegaphoneIcon, MessageCircleIcon, PencilIcon, PhoneIcon,
+  AlarmClockIcon, AlertCircleIcon, CalendarClockIcon, ClockIcon, MailIcon, MapPinIcon, MegaphoneIcon, PencilIcon, PhoneIcon,
   PlayIcon, SmartphoneIcon, UserCheckIcon, UserPlusIcon,
 } from "lucide-react";
 import { Avatar, StatusBadge } from "./ui";
 import { Drawer, useToast } from "./interactive";
 import { UpdateLeadModal, type LeadDetails } from "./update-lead-modal";
 import { ComposeEmail } from "./email-compose";
+import { WhatsAppModal } from "./whatsapp-chat";
+import { WhatsAppIcon } from "./icons";
 import { Truncate } from "./truncate";
 import { LEAD_EMAILS, STATUSES, type Lead } from "@/lib/data";
-import { NEXT, addedOf, platformOf, remarkOf } from "@/lib/lead-meta";
-import { locationOf, useLeadCols } from "@/lib/lead-fields";
+import { FollowUpButton } from "./follow-up";
+import { useFollowUps } from "@/lib/follow-ups";
+import { addedOf, platformOf, remarkOf } from "@/lib/lead-meta";
+import { ADDRESS, fieldValue, locationOf, sectionsOf, useLeadCols } from "@/lib/lead-fields";
+import { isFilled } from "@/lib/field-types";
+import { FieldIcon, FieldValue } from "./custom-fields";
 
 type Saved = (status: string, details?: LeadDetails) => void;
 type Ctx = { view: (lead: Lead, opts?: { onSaved?: Saved }) => void };
@@ -31,14 +37,18 @@ export function LeadViewProvider({ children }: { children: ReactNode }) {
   const [lead, setLead] = useState<Lead | null>(null);
   const [onSaved, setOnSaved] = useState<{ fn?: Saved }>({});
   const [mode, setMode] = useState<"view" | "update" | "email" | null>(null);
+  const [wa, setWa] = useState(false);
 
   const view = useCallback<Ctx["view"]>((l, opts) => { setLead(l); setOnSaved({ fn: opts?.onSaved }); setMode("view"); }, []);
   const close = () => setMode(null);
 
   const place = lead ? locationOf(cols, lead.id) : { pincode: "", state: "" };
   const email = lead ? LEAD_EMAILS[lead.id] ?? "" : "";
-  const nx = lead ? NEXT[lead.id] : undefined;
-  const missing = lead ? [!email && "Email", !place.pincode && "Pincode", !place.state && "State"].filter(Boolean) as string[] : [];
+  const next = useFollowUps();
+  const nx = lead ? next[lead.id] : undefined;
+  const sections = sectionsOf(cols, true);
+  const missing = lead ? [!email && "Email", !place.pincode && "Pincode", !place.state && "State",
+    ...sections.flatMap((s) => s.fields).filter((f) => f.required && !isFilled(f, fieldValue(cols, lead.id, f))).map((f) => f.label)].filter(Boolean) as string[] : [];
 
   return (
     <LeadViewCtx.Provider value={{ view }}>
@@ -56,7 +66,7 @@ export function LeadViewProvider({ children }: { children: ReactNode }) {
               <span className="lvw-chip"><ClockIcon size={12} /> Added {addedOf(lead.id).at}</span>
             </div>
             <div className="lvw-actions">
-              <a className="lvw-act wa" href="/whatsapp"><MessageCircleIcon size={18} />WhatsApp</a>
+              <button className="lvw-act wa" onClick={() => setWa(true)}><WhatsAppIcon size={18} />WhatsApp</button>
               <button className="lvw-act" disabled={!email} onClick={() => setMode("email")}><MailIcon size={18} />Email</button>
               <button className="lvw-act primary" onClick={() => setMode("update")}><PencilIcon size={18} />Update</button>
             </div>
@@ -71,7 +81,7 @@ export function LeadViewProvider({ children }: { children: ReactNode }) {
             <div className="grid g2" style={{ gap: 10 }}>
               <div className={`lvw-box ${nx?.overdue ? "late" : ""}`}>
                 <span className="lvw-label">{nx?.overdue ? <AlarmClockIcon size={13} /> : <CalendarClockIcon size={13} />} Next follow-up</span>
-                <b className="small">{nx ? nx.when : "Not set"}</b>
+                <FollowUpButton lead={lead} />
                 {nx?.overdue && <span className="xs" style={{ color: "var(--red)" }}>Overdue</span>}
               </div>
               <div className="lvw-box">
@@ -91,9 +101,17 @@ export function LeadViewProvider({ children }: { children: ReactNode }) {
                 <Row icon={<PhoneIcon size={14} />} k="Mobile" v={`+91 ${lead.mobile}`} />
                 <Row icon={<MailIcon size={14} />} k="Email" v={email} />
                 <Row icon={<MegaphoneIcon size={14} />} k="Campaign" v={lead.campaign} />
-                <Row icon={<MapPinIcon size={14} />} k="Pincode" v={place.pincode} />
-                <Row icon={<MapPinIcon size={14} />} k="State" v={place.state} />
               </div>
+              {/* the client's own fields, section by section */}
+              {sections.map((sec) => (sec.fields.length > 0 || sec.name === ADDRESS) && (
+                <div key={sec.name} className="lvw-sec">
+                  <div className="lvw-sub">{sec.name}</div>
+                  <div className="lvw-kv">
+                    {sec.fields.map((f) => { const v = fieldValue(cols, lead.id, f); return <Row key={f.id} icon={<FieldIcon type={f.type} />} k={f.label} v={isFilled(f, v) || v.trim() ? <FieldValue field={f} value={v} max={300} full /> : ""} />; })}
+                    {sec.name === ADDRESS && <><Row icon={<MapPinIcon size={14} />} k="Pincode" v={place.pincode} /><Row icon={<MapPinIcon size={14} />} k="State" v={place.state} /></>}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* calls */}
@@ -133,17 +151,18 @@ export function LeadViewProvider({ children }: { children: ReactNode }) {
             if (!onSaved.fn) toast({ title: `${next.name} updated`, sub: s === lead.status ? "Details saved" : `Status → ${STATUSES.find((x) => x.id === s)?.name ?? s}` });
           }} />
       )}
+      {lead && wa && <WhatsAppModal lead={lead} onClose={() => setWa(false)} />}
       <ComposeEmail open={!!lead && mode === "email"} onClose={() => setMode("view")} leadId={lead?.id ?? null}
         onSent={() => { setMode("view"); toast({ title: `Email sent to ${lead?.name}` }); }} />
     </LeadViewCtx.Provider>
   );
 }
 
-function Row({ icon, k, v }: { icon: ReactNode; k: string; v: string }) {
+function Row({ icon, k, v }: { icon: ReactNode; k: string; v: ReactNode }) {
   return (
     <div className="lvw-row">
       <span className="lvw-k">{icon}{k}</span>
-      <span className="lvw-v">{v ? <Truncate text={v} max={300} /> : <span className="lvw-empty">Not added</span>}</span>
+      <span className="lvw-v">{typeof v === "string" && v ? <Truncate text={v} max={300} /> : v || <span className="lvw-empty">Not added</span>}</span>
     </div>
   );
 }

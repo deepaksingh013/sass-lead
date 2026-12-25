@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { Page } from "@/components/shell";
 import { Badge, Note, StatusDot } from "@/components/ui";
 import { Chips, Modal, ToggleRow, useToast } from "@/components/interactive";
-import { CAMPAIGNS, META_ONLY_CAMPAIGNS, type Campaign } from "@/lib/data";
+import { CAMPAIGNS, META_ONLY_CAMPAIGNS, campaignLeadsHref, type Campaign } from "@/lib/data";
 import { useStatusConfig } from "@/lib/status-config";
-import { CheckIcon, CircleDotIcon, EyeIcon, InfinityIcon, LayersIcon, LayoutGridIcon, ListIcon, PauseIcon, PhoneOffIcon, PlayIcon, PlusIcon, RefreshCwIcon, StarIcon, TrophyIcon, UploadIcon, UsersIcon } from "lucide-react";
+import { CheckIcon, CircleDotIcon, EyeIcon, InfinityIcon, LayersIcon, PauseIcon, PhoneOffIcon, PlayIcon, PlusIcon, RefreshCwIcon, StarIcon, TrophyIcon, UploadIcon, UsersIcon } from "lucide-react";
 import { SearchBox } from "@/components/search";
 import { Select } from "@/components/select";
+import { Pagination } from "@/components/pagination";
 
 const META = "#0866ff";
 
@@ -77,7 +78,8 @@ export function CampaignsView() {
   const [show, setShow] = useState("all");
   const [sort, setSort] = useState("leads");
   const [branch, setBranch] = useState("any");
-  const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
   const [paused, setPaused] = useState<Record<string, boolean>>({});
   const stateOf = (c: Campaign) => (paused[c.id] != null ? (paused[c.id] ? "Paused" : "Active") : c.meta ? c.meta.status : c.total ? "Active" : "Empty");
   const won = (c: Campaign) => cols.filter((s) => s.type === "Closed – won").reduce((a, s) => a + (c.counts[s.id] ?? 0), 0) || (c.counts.interested ?? 0);
@@ -92,6 +94,9 @@ export function CampaignsView() {
     .filter((r) => show === "all" || (show === "meta" ? !!r.meta : show === "manual" ? !r.meta : stateOf(r).toLowerCase() === show))
     .filter((r) => branch === "any" || (branch === "Thane" ? r.id.includes("green") : branch === "Pune – Baner" ? r.id.startsWith("manual") || r.id.startsWith("old") : !r.id.includes("green")))
     .sort((a, b) => (sort === "leads" ? b.total - a.total : sort === "conv" ? conv(b) - conv(a) : sort === "new" ? (b.counts.new ?? 0) - (a.counts.new ?? 0) : a.name.localeCompare(b.name)));
+  useEffect(() => { setPage(0); }, [q, show, branch, sort, pageSize]);
+  const paged = shown.slice(page * pageSize, (page + 1) * pageSize);
+  const topStatuses = (c: Campaign) => cols.filter((s) => c.counts[s.id]).sort((a, b) => c.counts[b.id] - c.counts[a.id]).slice(0, 3);
   const count = (k: string) => rows.filter((r) => k === "all" || (k === "meta" ? !!r.meta : k === "manual" ? !r.meta : stateOf(r).toLowerCase() === k)).length;
   const sumAll = rows.reduce((a, r) => a + r.total, 0);
   const sumNew = rows.reduce((a, r) => a + (r.counts.new ?? 0), 0);
@@ -106,7 +111,7 @@ export function CampaignsView() {
 
   const StackBar = ({ c, h = 8 }: { c: Campaign; h?: number }) => (
     <div className="cp-stack" style={{ height: h }}>
-      {c.total ? cols.map((s) => (c.counts[s.id] ? <Link key={s.id} href={`/campaigns/${c.id}?status=${s.id}`} title={`${s.name}: ${inr(c.counts[s.id])}`} style={{ width: `${(c.counts[s.id] / c.total) * 100}%`, background: s.color }} /> : null)) : <span className="cp-stack-empty" />}
+      {c.total ? cols.map((s) => (c.counts[s.id] ? <Link key={s.id} href={campaignLeadsHref(c.name, s.id)} title={`${s.name}: ${inr(c.counts[s.id])}`} style={{ width: `${(c.counts[s.id] / c.total) * 100}%`, background: s.color }} /> : null)) : <span className="cp-stack-empty" />}
     </div>
   );
   const Source = ({ c }: { c: Campaign }) => (
@@ -128,7 +133,7 @@ export function CampaignsView() {
         <div className="cp-sum-t" style={{ ["--c" as string]: "#2563eb" }}><CircleDotIcon size={16} /><b>{inr(sumToday)}</b><span>New leads today</span></div>
         <div className="cp-sum-t" style={{ ["--c" as string]: "#dc2626" }}><PhoneOffIcon size={16} /><b>{inr(sumNew)}</b><span>Not called yet</span></div>
         <div className="cp-sum-t" style={{ ["--c" as string]: "#16a34a" }}><TrophyIcon size={16} /><b>{sumAll ? ((sumWon / sumAll) * 100).toFixed(1) : 0}%</b><span>Interested / won</span></div>
-        {best && <Link href={`/campaigns/${best.id}`} className="cp-sum-t cp-best"><StarIcon size={16} /><b className="cp-best-n">{best.name}</b><span>Best campaign · {conv(best).toFixed(1)}% interested</span></Link>}
+        {best && <Link href={campaignLeadsHref(best.name)} className="cp-sum-t cp-best"><StarIcon size={16} /><b className="cp-best-n">{best.name}</b><span>Best campaign · {conv(best).toFixed(1)}% interested</span></Link>}
       </div>
 
       {/* toolbar */}
@@ -142,89 +147,65 @@ export function CampaignsView() {
           </div>
           <Select label="Branch" value={branch} onChange={setBranch} options={[{ value: "any", label: "All" }, ...["Mumbai – Andheri", "Thane", "Pune – Baner"].map((b) => ({ value: b, label: b }))]} />
           <Select label="Sort" value={sort} onChange={setSort} options={[{ value: "leads", label: "Most leads" }, { value: "conv", label: "Best result" }, { value: "new", label: "Most not called" }, { value: "name", label: "Name A–Z" }]} />
-          <span className="lv-tools">
-            <span className="cp-view">
-              <button className={layout === "cards" ? "on" : ""} title="Cards" aria-label="Cards" onClick={() => setLayout("cards")}><LayoutGridIcon size={15} /></button>
-              <button className={layout === "table" ? "on" : ""} title="Table" aria-label="Table" onClick={() => setLayout("table")}><ListIcon size={15} /></button>
-            </span>
-          </span>
         </div>
         <div className="xs muted cp-sync">
           <InfinityIcon size={13} style={{ color: META }} /> Meta synced {synced} ·
           <button className="link xs" onClick={() => { setSynced("just now"); toast({ title: "Synced with Meta Ads Manager", sub: "Status & leads updated" }); }}><RefreshCwIcon size={12} /> Sync now</button>
-          <span className="ml-auto">Colours = your call statuses · click a colour to open those leads</span>
+          <span className="ml-auto">Click any colour or number to open those leads</span>
         </div>
       </div>
 
       {shown.length === 0 && <div className="card small muted" style={{ textAlign: "center", padding: 30 }}>No campaign matches. <button className="link" onClick={() => { setQ(""); setShow("all"); setBranch("any"); }}>Clear filters</button></div>}
 
-      {layout === "cards" ? (
-        <div className="cp-grid">
-          {shown.map((c) => (
-            <div key={c.id} className={`card cp-card ${stateOf(c) === "Paused" ? "paused" : ""}`}>
-              <div className="cp-head">
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <Link href={`/campaigns/${c.id}`} className="cp-name">{c.name}</Link>
-                  <div className="row nowrap" style={{ gap: 8, marginTop: 4 }}><Source c={c} /><StateBadge c={c} />{best?.id === c.id && <Badge tone="violet">★ Best</Badge>}</div>
-                </div>
-                <div className="cp-total"><b>{inr(c.total)}</b><span>leads</span></div>
-              </div>
-
-              <StackBar c={c} h={10} />
-
-              <div className="cp-stats">
-                <div><b className={c.counts.new ? "red" : ""}>{inr(c.counts.new ?? 0)}</b><span>Not called</span></div>
-                <div><b>{Math.round(reached(c))}%</b><span>Spoke to</span></div>
-                <div><b className="green">{conv(c).toFixed(1)}%</b><span>Interested</span></div>
-                <div><b>{inr(today(c))}</b><span>Today</span></div>
-              </div>
-
-              <div className="cp-chips">
-                {cols.filter((s) => c.counts[s.id]).slice(0, 5).map((s) => (
-                  <Link key={s.id} href={`/campaigns/${c.id}?status=${s.id}`} className="cp-chip" style={{ ["--c" as string]: s.color }}><i />{s.name} <b>{inr(c.counts[s.id])}</b></Link>
-                ))}
-                {!c.total && <span className="xs muted">Add leads with Import or + Add lead{!c.meta ? ", or link it to Meta" : ""}.</span>}
-              </div>
-
-              <div className="cp-foot">
-                <Link href={`/campaigns/${c.id}`} className="btn primary sm"><EyeIcon size={14} /> Open leads</Link>
-                {!c.total && <Link href="/import" className="btn sm"><UploadIcon size={14} /> Import</Link>}
-                {!c.meta && <button className="btn sm" onClick={() => setLinkRow(c)}><InfinityIcon size={14} /> Link to Meta</button>}
-                {c.total > 0 && <button className="btn sm ml-auto" onClick={() => togglePause(c)}>{stateOf(c) === "Paused" ? <><PlayIcon size={13} /> Resume</> : <><PauseIcon size={13} /> Pause</>}</button>}
-              </div>
-            </div>
-          ))}
-          <button className="cp-card cp-add" onClick={openAdd}><PlusIcon size={20} /><b>New campaign</b><span className="xs muted">Walk-in drive, old data, an event…</span></button>
-        </div>
-      ) : (
-        <div className="card flush tbl-wrap">
-          <table className="tbl cp-tbl">
-            <thead>
-              <tr>
-                <th>Campaign</th>
-                <th style={{ minWidth: 160 }}>Leads by status</th>
-                {cols.map((s) => <th key={s.id}><span className="row nowrap" style={{ gap: 5 }}><StatusDot color={s.color} />{s.name}</span></th>)}
-                <th>Total</th><th>Interested</th><th />
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((c) => (
-                <tr key={c.id}>
-                  <td style={{ maxWidth: 230 }}><Link href={`/campaigns/${c.id}`} className="b lv-namebtn">{c.name}</Link><div className="row nowrap" style={{ gap: 6, marginTop: 3 }}><Source c={c} /><StateBadge c={c} /></div></td>
-                  <td><StackBar c={c} /></td>
-                  {cols.map((s) => (
-                    <td key={s.id}>{c.counts[s.id] ? <Link href={`/campaigns/${c.id}?status=${s.id}`} className="b cp-num" style={{ color: s.color }}>{inr(c.counts[s.id])}</Link> : <span className="faint">0</span>}</td>
-                  ))}
-                  <td><b>{inr(c.total)}</b></td>
-                  <td><b className="green">{conv(c).toFixed(1)}%</b></td>
-                  <td><div className="row nowrap" style={{ gap: 6 }}>
-                    <Link href={`/campaigns/${c.id}`} className="btn primary sm"><EyeIcon size={14} /> Open</Link>
-                    {!c.meta && <button className="btn sm" title="Link to a Meta campaign" onClick={() => setLinkRow(c)}><InfinityIcon size={14} /> Link</button>}
-                  </div></td>
+      {shown.length > 0 && (
+        <div className="card flush list-fill">
+          <div className="tbl-wrap tbl-scroll">
+            <table className="tbl cp-tbl">
+              <thead>
+                <tr>
+                  <th className="cp-c-sn">#</th>
+                  <th>Campaign</th>
+                  <th>Status</th>
+                  <th className="cp-c-num">Total leads</th>
+                  <th className="cp-c-pipe">Where leads are now</th>
+                  <th className="cp-c-num">Not called</th>
+                  <th className="cp-c-num">Interested</th>
+                  <th className="cp-c-act">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {paged.map((c, i) => (
+                  <tr key={c.id}>
+                    <td className="cp-c-sn">{page * pageSize + i + 1}</td>
+                    <td>
+                      <div className="row nowrap" style={{ gap: 6 }}><Link href={campaignLeadsHref(c.name)} className="cp-name" title={c.name}>{c.name}</Link>{best?.id === c.id && <Badge tone="violet">★ Best</Badge>}</div>
+                      <div style={{ marginTop: 3 }}><Source c={c} /></div>
+                    </td>
+                    <td><StateBadge c={c} /></td>
+                    <td className="cp-c-num"><b className="cp-big">{inr(c.total)}</b>{today(c) > 0 && <div className="cp-sub green">+{inr(today(c))} today</div>}</td>
+                    <td className="cp-c-pipe">
+                      {c.total ? <>
+                        <StackBar c={c} h={10} />
+                        <div className="cp-legend">{topStatuses(c).map((s) => (
+                          <Link key={s.id} href={campaignLeadsHref(c.name, s.id)}><StatusDot color={s.color} />{s.name} <b>{inr(c.counts[s.id])}</b></Link>
+                        ))}</div>
+                      </> : <span className="small muted">Import leads or link to Meta to start</span>}
+                    </td>
+                    <td className="cp-c-num">{c.counts.new ? <Link href={campaignLeadsHref(c.name, "new")} className="cp-big red">{inr(c.counts.new)}</Link> : <span className="faint">{c.total ? "0" : "–"}</span>}</td>
+                    <td className="cp-c-num">{c.total ? <><b className="cp-big green">{conv(c).toFixed(1)}%</b><div className="cp-sub">{inr(won(c))} leads</div></> : <span className="faint">–</span>}</td>
+                    <td className="cp-c-act"><div className="row nowrap" style={{ gap: 6 }}>
+                      {c.total > 0
+                        ? <Link href={campaignLeadsHref(c.name)} className="btn primary sm"><EyeIcon size={14} /> Open</Link>
+                        : <Link href="/import" className="btn primary sm"><UploadIcon size={14} /> Import</Link>}
+                      {c.total > 0 && <button className="btn sm" onClick={() => togglePause(c)}>{stateOf(c) === "Paused" ? <><PlayIcon size={13} /> Resume</> : <><PauseIcon size={13} /> Pause</>}</button>}
+                      {!c.meta && <button className="btn sm" title="Link to a Meta campaign" onClick={() => setLinkRow(c)}><InfinityIcon size={14} /> Link</button>}
+                    </div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={page} pageSize={pageSize} total={shown.length} onPage={setPage} onPageSize={setPageSize} label="campaigns" sticky={false} />
         </div>
       )}
 

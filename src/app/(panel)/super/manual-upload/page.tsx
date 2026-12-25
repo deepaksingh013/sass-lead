@@ -32,7 +32,6 @@ export default function ManualUpload() {
             <Select options={[...CLIENTS.map((c) => String(c.name))]} value={client} onChange={(v) => setClient(v)} />
             <div className="field mt12"><label>Assign recordings to agent</label><Select options={["Match from file name / metadata", "Priya Sharma"]} /></div>
             <div className="field mt12"><label>Language hint</label><Chips options={["Auto-detect", "Hindi", "Marathi", "English"]} value="Auto-detect" /></div>
-            <div className="field mt12"><label>Bill minutes to</label><Chips options={["Client", "LeadPilot (free onboarding)"]} value="LeadPilot (free onboarding)" /></div>
           </Card>
           <Card title="2 · Files">
             <div className="dropzone"><div style={{ fontSize: 22 }}><UploadIcon size={14} /></div><b>old_dialer_export.zip</b><div className="xs muted">412 files · 1.8 GB · mp3, m4a, wav</div></div>

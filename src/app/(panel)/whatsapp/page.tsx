@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { useWhatsAppApi } from "@/lib/whatsapp-api";
 import { Page, useUser } from "@/components/shell";
 import { Avatar, Badge, Card, Note } from "@/components/ui";
 import { Chips, useToast } from "@/components/interactive";
-import { PhoneIcon } from "lucide-react";
+import { PaperclipIcon, PhoneIcon } from "lucide-react";
 import { NoResults, SearchBox, matches } from "@/components/search";
 
 type Msg = { me: boolean; text: string; time: string; tpl?: boolean };
@@ -29,14 +31,25 @@ export default function WhatsApp() {
   const [chats, setChats] = useState(CHATS);
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const c = chats[active];
   const send = (t: string, tpl = false) => {
     if (!t.trim()) return;
     setChats(chats.map((x, i) => (i === active ? { ...x, last: t, time: "Now", msgs: [...x.msgs, { me: true, text: t, time: "Now", tpl }] } : x)));
     setText("");
   };
+  const sendFiles = (list: FileList | null) => {
+    if (!list || !list.length) return;
+    const names = Array.from(list).map((f) => `📎 ${f.name}`);
+    setChats(chats.map((x, i) => (i === active ? { ...x, last: names[names.length - 1], time: "Now", msgs: [...x.msgs, ...names.map((n) => ({ me: true, text: n, time: "Now" }))] } : x)));
+    toast({ title: `Sent ${list.length} file${list.length > 1 ? "s" : ""} to ${c.name}` });
+  };
+  const api = useWhatsAppApi();
   return (
     <Page title="WhatsApp" crumb={`Acme Realty / WhatsApp${user?.role === "agent" ? " · my chats" : " · all team chats"}`}>
+      {api === null && user?.role === "admin" && (
+        <div className="wa-need"><b>Add your WhatsApp API</b> <span>so messages go from your own number.</span><Link href="/setup/whatsapp" className="btn sm ml-auto">Add WhatsApp API</Link></div>
+      )}
       <div className="grid g4">
         <div className="card stat"><div className="label">Chats today</div><div className="value">184</div></div>
         <div className="card stat"><div className="label">Templates sent</div><div className="value">612</div><div className="hint green">96% delivered</div></div>
@@ -65,6 +78,8 @@ export default function WhatsApp() {
             ))}
           </div>
           <div className="row" style={{ padding: 12, borderTop: "1px solid var(--line)" }}>
+            <input ref={fileRef} type="file" multiple hidden onChange={(e) => { sendFiles(e.target.files); e.target.value = ""; }} />
+            <button className="btn ghost" title="Attach file from device" onClick={() => fileRef.current?.click()}><PaperclipIcon size={16} /></button>
             <input className="input" placeholder="Type a message…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send(text)} />
             <button className="btn primary" onClick={() => send(text)}>Send</button>
           </div>

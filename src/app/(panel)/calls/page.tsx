@@ -1,17 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Page } from "@/components/shell";
 import { Badge, Card, HBars, Stat } from "@/components/ui";
 import { CALL_LOGS } from "@/lib/data";
 import { PlayIcon, TriangleAlertIcon } from "lucide-react";
 import { NoResults, SearchBox, matches } from "@/components/search";
+import { Pagination } from "@/components/pagination";
 
 export default function CallLogs() {
   const [only, setOnly] = useState<string>("All");
   const [q, setQ] = useState("");
   const rows = CALL_LOGS.filter((c) => (only === "All" || (only === "Has transcript" ? c.tr === "Ready" : c.rec === "flagged")) && matches(q, c.lead, c.agent, c.status, c.result, c.via));
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => setPage(0), [q, only]);
+  const paged = rows.slice(page * pageSize, (page + 1) * pageSize);
   return (
     <Page title="Call Logs & Recordings" crumb="Acme Realty / Calls">
       <div className="grid g6">
@@ -29,13 +34,14 @@ export default function CallLogs() {
       </div>
       <div className="grid main-side" style={{ gridTemplateColumns: "minmax(0,1fr) 270px" }}>
         <Card title="All calls, every source" flush>
-          <div className="tbl-wrap">
+          <div className="tbl-wrap tbl-scroll">
             <table className="tbl mt8">
-              <thead><tr><th>Time</th><th>Agent</th><th>Lead</th><th>Result</th><th>Duration</th><th>Via</th><th>Status set</th><th>Recording</th><th>Transcript</th></tr></thead>
+              <thead><tr><th className="lv-sn">#</th><th>Time</th><th>Agent</th><th>Lead</th><th>Result</th><th>Duration</th><th>Via</th><th>Status set</th><th>Recording</th><th>Transcript</th></tr></thead>
               <tbody>
-                {rows.length === 0 && <NoResults q={q} onClear={() => setQ("")} colSpan={9} />}
-                {rows.map((c) => (
+                {rows.length === 0 && <NoResults q={q} onClear={() => setQ("")} colSpan={10} />}
+                {paged.map((c, i) => (
                   <tr key={c.id}>
+                    <td className="lv-sn">{page * pageSize + i + 1}</td>
                     <td>{c.time}</td><td>{c.agent}</td><td>{c.lead}</td>
                     <td><Badge tone={c.result === "Connected" ? "green" : c.result === "No answer" ? "gray" : "red"}>{c.result}</Badge></td>
                     <td>{c.dur}</td><td>{c.via}</td><td>{c.status}</td>
@@ -46,6 +52,7 @@ export default function CallLogs() {
               </tbody>
             </table>
           </div>
+          {rows.length > 0 && <Pagination sticky={false} page={page} pageSize={pageSize} total={rows.length} onPage={setPage} onPageSize={setPageSize} />}
         </Card>
         <div className="col">
           <Card title="Suspicious status updates" sub="status changed, no matching call in 10 min">

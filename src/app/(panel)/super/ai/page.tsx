@@ -16,7 +16,7 @@ export default function AIEngine() {
         <Stat label="Queue" value="142" hint="~2 min wait" hintTone="green" />
         <Stat label="Failed (24h)" value="0.4%" hint="auto-retried" />
         <Stat label="Languages used" value="14" />
-        <Stat label="Shared-key clients" value="94" hint="32 use own key" />
+        <Stat label="Clients with their key added" value="118" hint="8 not added yet" />
       </div>
       <div className="grid g2">
         <Card title="Speech-to-text">
@@ -31,7 +31,7 @@ export default function AIEngine() {
         <Card title="Minutes by language (today)"><HBars rows={[["Hindi", 52], ["English (Indian)", 18], ["Marathi", 11], ["Gujarati", 7], ["Tamil", 5], ["Others", 7]]} /></Card>
         <Card title="Supported languages"><div className="row" style={{ gap: 6 }}>{SARVAM_LANGUAGES.map((l) => <Badge key={l} tone="violet">{l}</Badge>)}</div></Card>
       </div>
-      <Note tone="blue">Shared key usage is rate-limited per client (default 2,000 min/hour). Clients on their own key use their own Sarvam limits.</Note>
+      <Note tone="blue">Every client uses their own Sarvam API key and pays Sarvam directly. LeadPilot does not give a key.</Note>
     </Page>
   );
 }
